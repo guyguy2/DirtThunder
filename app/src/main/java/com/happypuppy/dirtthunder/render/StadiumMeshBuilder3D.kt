@@ -276,12 +276,31 @@ object StadiumMeshBuilder3D {
         return tb.build()
     }
 
+    // Shared pickup truck geometry constants consumed by RaceRenderer3D for wheels, lights & shadows
+    const val TRUCK_FRONT_AXLE_X = 12.2f
+    const val TRUCK_REAR_AXLE_X = -12.0f
+    const val TRUCK_WHEEL_Y = 6.5f
+    const val TRUCK_WHEEL_HALF_TRACK = 10.2f
+    const val TRUCK_HEADLIGHT_X = 20.35f
+    const val TRUCK_HEADLIGHT_Y = 10.8f
+    const val TRUCK_HEADLIGHT_Z = 6.4f
+    const val TRUCK_TAILLIGHT_X = -20.25f
+    const val TRUCK_TAILLIGHT_Y = 10.9f
+    const val TRUCK_TAILLIGHT_Z = 7.2f
+    const val TRUCK_SHADOW_HALF_LEN = 22.0f
+    const val TRUCK_SHADOW_HALF_WIDTH = 13.5f
+    const val TRUCK_NITRO_OFFSET_1 = 26.5f
+    const val TRUCK_NITRO_OFFSET_2 = 35.5f
+
     /**
-     * Builds a chunky 3D retro-arcade trophy truck chassis (nose pointing +X, up +Y, width Z).
-     * Wheels are rendered separately so they visibly spin and steer!
+     * Builds a classic lifted 3D stadium off-road pickup truck chassis (nose +X, up +Y, width Z):
+     * longer sloped hood with slatted grille and bull-bar, raked single cab greenhouse with distinct
+     * roof separation, deeply recessed open corrugated cargo bed with low tucked spare tire,
+     * tubular roll bar with true diagonal rear braces and 4 round rally lamps, and flared fender arches.
+     * Wheels are rendered separately so they visibly spin and steer.
      */
     fun buildTruckChassisMesh(archetype: TruckArchetype): Mesh {
-        val b = SolidBuilder(1200)
+        val b = SolidBuilder(2200)
 
         val bodyColor = when (archetype) {
             TruckArchetype.PLAYER_RED -> Color.valueOf("EF4444")
@@ -289,7 +308,7 @@ object StadiumMeshBuilder3D {
             TruckArchetype.COBALT_BRAWLER -> Color.valueOf("3B82F6")
             TruckArchetype.AMBER_DRIFTER -> Color.valueOf("F59E0B")
         }
-        val bodyDark = Color(bodyColor.r * 0.72f, bodyColor.g * 0.72f, bodyColor.b * 0.72f, 1f)
+        val bodyDark = Color(bodyColor.r * 0.70f, bodyColor.g * 0.70f, bodyColor.b * 0.70f, 1f)
         val stripeColor = when (archetype) {
             TruckArchetype.PLAYER_RED -> Color.valueOf("F8FAFC")
             TruckArchetype.STEEL_ACE -> Color.valueOf("1E293B")
@@ -297,75 +316,203 @@ object StadiumMeshBuilder3D {
             TruckArchetype.AMBER_DRIFTER -> Color.valueOf("0F172A")
         }
         val rollBarColor = when (archetype) {
+            TruckArchetype.PLAYER_RED -> Color.valueOf("E2E8F0")
             TruckArchetype.STEEL_ACE -> Color.valueOf("F59E0B")
-            else -> Color.valueOf("E2E8F0")
+            TruckArchetype.COBALT_BRAWLER -> Color.valueOf("FACC15")
+            TruckArchetype.AMBER_DRIFTER -> Color.valueOf("1E293B")
         }
+        val hasDarkScoop = archetype == TruckArchetype.AMBER_DRIFTER
 
-        val cChassis = Color.valueOf("1E293B")
-        val cWindow = Color.valueOf("0F172A")
+        val cChassis = Color.valueOf("182030")
+        val cMetalDark = Color.valueOf("1E293B")
+        val cFenderFlare = Color.valueOf("232D3F")
+        val cWindow = Color.valueOf("0B1220")
         val cWindowHighlight = Color.valueOf("38BDF8")
-        val cBedDark = Color.valueOf("111827")
+        val cWindowSpec = Color.valueOf("BAE6FD")
+        val cBedDark = Color.valueOf("0D131F")
+        val cBedRib = Color.valueOf("1E293B")
+        val cBedHump = Color.valueOf("253041")
+        val cTireDark = Color.valueOf("151922")
         val cChrome = Color.valueOf("CBD5E1")
         val cHeadlight = Color.valueOf("FEF9C3")
+        val cAmberMarker = Color.valueOf("F59E0B")
         val cTailLight = Color.valueOf("FB7185")
         val cRoofLamp = Color.valueOf("FACC15")
+        val cLampCore = Color.valueOf("FEF9C3")
 
-        // Dark raised steel chassis frame & front/rear axles
-        b.addBox(0f, 5.2f, 0f, 30f, 3.2f, 12f, cChassis)
-        b.addBox(10.5f, 5.2f, 0f, 3.2f, 2.6f, 20f, cChassis)
-        b.addBox(-10.5f, 5.2f, 0f, 3.2f, 2.6f, 20f, cChassis)
+        // 1. Lifted 4x4 ladder frame, axles, differential housings, coil shocks & side nerf bars
+        b.addBox(0f, 6.5f, -4.8f, 35.0f, 2.2f, 1.8f, cChassis)
+        b.addBox(0f, 6.5f, 4.8f, 35.0f, 2.2f, 1.8f, cChassis)
+        b.addBox(14.0f, 6.4f, 0f, 2.4f, 1.8f, 10.6f, cChassis)
+        b.addBox(0f, 6.4f, 0f, 2.4f, 1.8f, 10.6f, cChassis)
+        b.addBox(-14.0f, 6.4f, 0f, 2.4f, 1.8f, 10.6f, cChassis)
 
-        // Main lower pickup body (hood + side panels + bed sides)
-        b.addBox(0.5f, 9.2f, 0f, 34.5f, 5.2f, 17.5f, bodyColor)
-        // Flared rugged wheel-arch fenders
-        b.addBox(10.5f, 10.6f, 8.8f, 10.5f, 2.6f, 3.4f, bodyDark)
-        b.addBox(10.5f, 10.6f, -8.8f, 10.5f, 2.6f, 3.4f, bodyDark)
-        b.addBox(-10.5f, 10.6f, 8.8f, 10.5f, 2.6f, 3.4f, bodyDark)
-        b.addBox(-10.5f, 10.6f, -8.8f, 10.5f, 2.6f, 3.4f, bodyDark)
+        // Front & rear solid axles + differential pumpkins
+        b.addBox(TRUCK_FRONT_AXLE_X, TRUCK_WHEEL_Y, 0f, 2.5f, 2.2f, 20.0f, cChassis)
+        b.addBox(TRUCK_FRONT_AXLE_X, TRUCK_WHEEL_Y, 0f, 4.0f, 3.6f, 4.0f, cChassis)
+        b.addBox(TRUCK_REAR_AXLE_X, TRUCK_WHEEL_Y, 0f, 2.5f, 2.2f, 20.0f, cChassis)
+        b.addBox(TRUCK_REAR_AXLE_X, TRUCK_WHEEL_Y, 0f, 4.0f, 3.6f, 4.0f, cChassis)
 
-        // Hood center bulge + crisp twin racing stripe on hood
-        b.addBox(10.5f, 12.1f, 0f, 13.5f, 1.4f, 13.5f, bodyColor)
-        b.addBox(10.5f, 12.9f, -2.1f, 13.0f, 0.5f, 2.0f, stripeColor)
-        b.addBox(10.5f, 12.9f, 2.1f, 13.0f, 0.5f, 2.0f, stripeColor)
+        // Visible coil-over shock struts tucked inside lifted wheel wells
+        for (ax in floatArrayOf(TRUCK_FRONT_AXLE_X, TRUCK_REAR_AXLE_X)) {
+            for (side in floatArrayOf(-1f, 1f)) {
+                b.addBox(ax, 8.6f, side * 7.8f, 1.3f, 3.8f, 1.3f, cChrome)
+            }
+        }
+        // Side nerf-bar step rails between front & rear fenders
+        b.addBox(0.2f, 7.5f, -9.3f, 11.8f, 1.1f, 1.5f, cMetalDark)
+        b.addBox(0.2f, 7.5f, 9.3f, 11.8f, 1.1f, 1.5f, cMetalDark)
+        // Angled front steel skid plate tucked beneath bumper
+        b.addOrientedBox(19.0f, 6.7f, 0f, 5.2f, 1.0f, 11.2f, 0.56f, cChrome)
 
-        // Cab (windshield + roof + side glass + racing stripes on roof)
-        b.addBox(-1.0f, 14.8f, 0f, 12.5f, 6.2f, 14.5f, bodyColor)
-        b.addBox(-1.0f, 18.1f, -2.1f, 11.8f, 0.5f, 2.0f, stripeColor)
-        b.addBox(-1.0f, 18.1f, 2.1f, 11.8f, 0.5f, 2.0f, stripeColor)
-        // Dark windshield + bright cyan arcade glass sheen + side windows
-        b.addBox(5.1f, 14.8f, 0f, 1.2f, 4.4f, 12.6f, cWindow)
-        b.addBox(5.5f, 15.6f, -2.5f, 0.8f, 1.4f, 4.8f, cWindowHighlight)
-        b.addBox(-1.0f, 15.0f, 7.35f, 9.2f, 3.8f, 0.6f, cWindow)
-        b.addBox(-1.0f, 15.0f, -7.35f, 9.2f, 3.8f, 0.6f, cWindow)
-        b.addBox(-7.2f, 15.0f, 0f, 0.8f, 3.6f, 11.5f, cWindow)
+        // 2. Distinct longer hood (x = 5.6..19.4) with gentle downward nose slope
+        b.addBox(12.5f, 10.6f, 0f, 13.8f, 4.6f, 17.6f, bodyColor)
+        b.addSidePrismZ(
+            floatArrayOf(5.6f, 19.4f, 19.4f, 5.6f),
+            floatArrayOf(12.7f, 12.2f, 12.8f, 13.55f),
+            0f,
+            16.8f,
+            bodyColor,
+        )
+        // Center raised hood bulge / power scoop
+        val hoodSlopeRad = -0.054f
+        if (hasDarkScoop) {
+            b.addOrientedBox(11.6f, 13.75f, 0f, 8.8f, 1.15f, 7.2f, hoodSlopeRad, stripeColor)
+            b.addOrientedBox(15.6f, 13.45f, 0f, 1.1f, 0.55f, 5.4f, hoodSlopeRad, cMetalDark)
+        } else {
+            b.addOrientedBox(11.8f, 13.55f, 0f, 10.8f, 0.72f, 9.0f, hoodSlopeRad, bodyColor)
+            b.addOrientedBox(12.3f, 13.98f, -1.95f, 11.8f, 0.34f, 1.9f, hoodSlopeRad, stripeColor)
+            b.addOrientedBox(12.3f, 13.98f, 1.95f, 11.8f, 0.34f, 1.9f, hoodSlopeRad, stripeColor)
+        }
+        // Dark cowl vent seam cleanly separating hood from windshield base
+        b.addBox(5.55f, 13.58f, 0f, 1.1f, 0.42f, 13.2f, cBedDark)
 
-        // Recessed dark pickup bed + tucked spare tire
-        b.addBox(-12.2f, 11.6f, 0f, 9.6f, 1.2f, 13.0f, cBedDark)
-        b.addCylinderY(-12.2f, 12.9f, 0f, 4.3f, 2.4f, 10, cChassis)
-        b.addCylinderY(-12.2f, 13.1f, 0f, 2.0f, 2.6f, 8, cChrome)
+        // Front slatted grille, rectangular headlights, amber corner markers & bull-bar
+        b.addBox(19.45f, 10.6f, 0f, 0.9f, 3.3f, 9.8f, cWindow)
+        b.addBox(19.72f, 11.2f, 0f, 0.55f, 0.42f, 9.2f, cChrome)
+        b.addBox(19.72f, 10.0f, 0f, 0.55f, 0.42f, 9.2f, cChrome)
+        b.addBox(19.72f, 10.6f, 0f, 0.55f, 3.1f, 0.65f, cChrome)
+        // Headlight bezels + glowing pods + amber corner markers
+        for (side in floatArrayOf(-1f, 1f)) {
+            b.addBox(19.42f, TRUCK_HEADLIGHT_Y, side * TRUCK_HEADLIGHT_Z, 0.8f, 2.5f, 3.9f, cMetalDark)
+            b.addBox(19.68f, TRUCK_HEADLIGHT_Y, side * TRUCK_HEADLIGHT_Z, 0.55f, 1.95f, 3.25f, cHeadlight)
+            b.addBox(19.45f, 9.4f, side * 8.35f, 0.75f, 1.15f, 1.25f, cAmberMarker)
+        }
+        // Front chrome bumper + dark end caps + angled A-frame tubular bull-bar
+        b.addBox(20.4f, 8.4f, 0f, 1.85f, 2.0f, 18.2f, cChrome)
+        b.addBox(20.0f, 8.4f, -8.95f, 2.1f, 2.2f, 1.35f, cMetalDark)
+        b.addBox(20.0f, 8.4f, 8.95f, 2.1f, 2.2f, 1.35f, cMetalDark)
+        b.addOrientedBox(20.9f, 10.6f, -3.7f, 1.05f, 4.4f, 1.05f, 0.14f, cChrome)
+        b.addOrientedBox(20.9f, 10.6f, 3.7f, 1.05f, 4.4f, 1.05f, 0.14f, cChrome)
+        b.addBox(20.6f, 12.6f, 0f, 1.05f, 1.05f, 8.6f, cChrome)
 
-        // Tubular off-road roll cage behind cab + diagonal braces into bed
-        b.addBox(-7.8f, 16.0f, -6.2f, 1.5f, 8.2f, 1.5f, rollBarColor)
-        b.addBox(-7.8f, 16.0f, 6.2f, 1.5f, 8.2f, 1.5f, rollBarColor)
-        b.addBox(-7.8f, 19.6f, 0f, 1.5f, 1.5f, 13.8f, rollBarColor)
-        b.addBox(-11.5f, 15.2f, -5.8f, 6.8f, 1.3f, 1.3f, rollBarColor)
-        b.addBox(-11.5f, 15.2f, 5.8f, 6.8f, 1.3f, 1.3f, rollBarColor)
-
-        // 4 glowing rally lamps mounted across the roof lightbar
-        for (i in -1..2) {
-            val lz = (i - 0.5f) * 3.1f
-            b.addBox(-7.0f, 20.6f, lz, 1.9f, 1.8f, 1.9f, cRoofLamp)
+        // 3. Lower cab doors (x = -4.2..5.6) with rocker shadow trim & door handles
+        b.addBox(0.7f, 10.8f, 0f, 9.8f, 5.1f, 17.6f, bodyColor)
+        for (side in floatArrayOf(-1f, 1f)) {
+            b.addBox(0.7f, 8.85f, side * 8.88f, 10.0f, 1.1f, 0.25f, bodyDark)
+            b.addBox(-1.7f, 12.2f, side * 8.90f, 1.8f, 0.65f, 0.30f, cMetalDark)
         }
 
-        // Front steel bull-bar + bright headlight pods
-        b.addBox(18.0f, 8.2f, 0f, 2.2f, 3.4f, 16.0f, cChrome)
-        b.addBox(17.9f, 10.2f, -5.6f, 1.4f, 2.1f, 3.4f, cHeadlight)
-        b.addBox(17.9f, 10.2f, 5.6f, 1.4f, 2.1f, 3.4f, cHeadlight)
+        // 4. Defined single cab greenhouse with raked windshield & tumblehome
+        // Recessed dark glass prism core
+        b.addSidePrismZ(
+            floatArrayOf(-4.0f, 5.65f, 1.45f, -3.8f),
+            floatArrayOf(13.3f, 13.3f, 19.7f, 19.7f),
+            0f,
+            13.6f,
+            cWindow,
+        )
+        // Lower solid rear cab bulkhead panel
+        b.addBox(-3.65f, 14.3f, 0f, 1.3f, 2.2f, 14.2f, bodyColor)
+        // Crisp body-colored cab roof cap + distinct overhead racing stripes / scoop
+        b.addBox(-1.1f, 19.95f, 0f, 6.2f, 1.3f, 14.4f, bodyColor)
+        if (hasDarkScoop) {
+            b.addBox(-0.8f, 20.72f, 0f, 4.6f, 0.45f, 4.8f, stripeColor)
+            b.addBox(-1.1f, 20.66f, -4.6f, 5.4f, 0.28f, 1.2f, stripeColor)
+            b.addBox(-1.1f, 20.66f, 4.6f, 5.4f, 0.28f, 1.2f, stripeColor)
+        } else {
+            b.addBox(-1.1f, 20.72f, -1.95f, 5.8f, 0.34f, 1.9f, stripeColor)
+            b.addBox(-1.1f, 20.72f, 1.95f, 5.8f, 0.34f, 1.9f, stripeColor)
+        }
+        // Raked A-pillars & wide rear B-pillars framing the side windows
+        val windshieldAngle = -0.575f // matches (5.65,13.3) -> (1.45,19.7)
+        for (side in floatArrayOf(-1f, 1f)) {
+            b.addOrientedBox(3.58f, 16.55f, side * 6.95f, 1.35f, 7.6f, 1.25f, -windshieldAngle, bodyColor)
+            b.addBox(-3.4f, 16.65f, side * 6.95f, 1.9f, 6.8f, 1.35f, bodyColor)
+            // Side window specular highlight strip
+            b.addBox(0.35f, 16.6f, side * 6.88f, 4.2f, 1.15f, 0.28f, cWindowHighlight)
+            // Classic wing mirrors on dark stalks
+            b.addBox(3.3f, 14.3f, side * 8.4f, 0.7f, 0.65f, 1.6f, cMetalDark)
+            b.addBox(3.2f, 14.8f, side * 9.35f, 1.3f, 1.55f, 1.2f, bodyColor)
+        }
+        // Glossy cyan diagonal reflections across the raked front windshield (high overhead readability!)
+        b.addOrientedBox(3.65f, 16.45f, -2.5f, 0.32f, 4.6f, 3.6f, -windshieldAngle, cWindowHighlight)
+        b.addOrientedBox(3.65f, 16.45f, 2.2f, 0.32f, 2.6f, 2.2f, -windshieldAngle, cWindowHighlight)
+        b.addOrientedBox(3.85f, 17.35f, -2.9f, 0.22f, 2.1f, 1.1f, -windshieldAngle, cWindowSpec)
+        // Subtle sheen on rear cab window looking into the open cargo bed
+        b.addBox(-4.02f, 17.35f, 0f, 0.28f, 1.8f, 7.8f, cWindowHighlight)
 
-        // Rear steel bumper + twin red brake light bars
-        b.addBox(-17.4f, 7.6f, 0f, 1.8f, 2.6f, 16.8f, cChrome)
-        b.addBox(-17.1f, 10.0f, -5.8f, 1.2f, 2.0f, 3.4f, cTailLight)
-        b.addBox(-17.1f, 10.0f, 5.8f, 1.2f, 2.0f, 3.4f, cTailLight)
+        // 5. Deep, clearly recessed open rear cargo bed (x = -19.5..-4.2, 4.2 units deep!)
+        b.addBox(-11.85f, 8.65f, 0f, 15.3f, 0.9f, 17.6f, bodyDark) // solid underbody plate
+        b.addBox(-11.85f, 9.20f, 0f, 13.8f, 0.36f, 13.8f, cBedDark) // deep dark bedliner floor
+        // 5 corrugated ribs along the recessed floor so overhead floodlights pick up the bed cavity
+        for (i in -2..2) {
+            b.addBox(-11.5f, 9.48f, i * 2.1f, 13.2f, 0.26f, 0.72f, cBedRib)
+        }
+        // Inner rear wheel-well humps left & right
+        b.addBox(TRUCK_REAR_AXLE_X, 10.45f, -5.85f, 7.2f, 2.2f, 2.1f, cBedHump)
+        b.addBox(TRUCK_REAR_AXLE_X, 10.45f, 5.85f, 7.2f, 2.2f, 2.1f, cBedHump)
+        // Bed side walls, front bulkhead & rear tailgate
+        b.addBox(-11.85f, 11.3f, -7.85f, 15.3f, 4.2f, 1.9f, bodyColor)
+        b.addBox(-11.85f, 11.3f, 7.85f, 15.3f, 4.2f, 1.9f, bodyColor)
+        b.addBox(-4.65f, 11.3f, 0f, 1.0f, 4.2f, 13.8f, bodyDark)
+        b.addBox(-18.85f, 11.3f, 0f, 1.3f, 4.2f, 17.6f, bodyColor)
+        // High-contrast slim dark U-shaped bed-rail caps framing the open pickup bed perimeter
+        b.addBox(-11.85f, 13.52f, -7.85f, 15.3f, 0.36f, 1.32f, cMetalDark)
+        b.addBox(-11.85f, 13.52f, 7.85f, 15.3f, 0.36f, 1.32f, cMetalDark)
+        b.addBox(-18.85f, 13.52f, 0f, 1.15f, 0.36f, 17.2f, cMetalDark)
+        // Compact spare tire tucked LOW inside rear bed floor so cavity reads unmistakably open
+        b.addCylinderY(-15.1f, 10.05f, 0f, 3.05f, 1.55f, 10, cTireDark)
+        b.addCylinderY(-15.1f, 10.18f, 0f, 1.35f, 1.72f, 8, cChrome)
+
+        // Tailgate handle, lower trim, chrome step rear bumper & twin taillight bars
+        b.addBox(-19.58f, 12.2f, 0f, 0.35f, 0.85f, 2.8f, cWindow)
+        b.addBox(-19.55f, 9.2f, 0f, 0.30f, 0.75f, 11.8f, cMetalDark)
+        b.addBox(-20.5f, 7.8f, 0f, 2.0f, 2.0f, 18.4f, cChrome)
+        b.addBox(-20.7f, 8.5f, 0f, 1.6f, 0.65f, 6.4f, cMetalDark)
+        for (side in floatArrayOf(-1f, 1f)) {
+            b.addBox(-19.45f, TRUCK_TAILLIGHT_Y, side * TRUCK_TAILLIGHT_Z, 0.75f, 3.0f, 2.65f, cTailLight)
+            b.addBox(-19.52f, 9.75f, side * TRUCK_TAILLIGHT_Z, 0.72f, 0.78f, 2.55f, cAmberMarker)
+        }
+
+        // 6. Flared dark gunmetal fender arches (3-segment open wheel-arch brows on all 4 corners)
+        for (ax in floatArrayOf(TRUCK_FRONT_AXLE_X, TRUCK_REAR_AXLE_X)) {
+            for (side in floatArrayOf(-1f, 1f)) {
+                val fz = side * 9.40f
+                b.addBox(ax, 12.85f, fz, 8.2f, 1.15f, 1.55f, cFenderFlare)
+                b.addOrientedBox(ax + 5.35f, 11.2f, fz, 4.1f, 1.15f, 1.55f, -0.82f, cFenderFlare)
+                b.addOrientedBox(ax - 5.35f, 11.2f, fz, 4.1f, 1.15f, 1.55f, 0.82f, cFenderFlare)
+            }
+        }
+
+        // 7. Crisp tubular roll bar behind cab + TRUE diagonal rear braces + 4-lamp rally lightbar
+        for (side in floatArrayOf(-1f, 1f)) {
+            b.addBox(-5.2f, 15.6f, side * 6.05f, 1.5f, 12.4f, 1.5f, rollBarColor)
+            // Angled rear brace from (-5.2, 21.5) down to (-14.0, 13.3)
+            b.addOrientedBox(-9.6f, 17.4f, side * 6.05f, 12.05f, 1.25f, 1.25f, 0.750f, rollBarColor)
+        }
+        b.addBox(-5.2f, 21.8f, 0f, 1.5f, 1.5f, 13.6f, rollBarColor)
+        b.addBox(-5.2f, 14.3f, 0f, 1.2f, 1.2f, 12.4f, rollBarColor)
+
+        // Roof rally lightbar bracket + 4 round lamp pods with dark bezels, chrome rims & glowing lenses
+        b.addBox(-4.6f, 22.75f, 0f, 1.6f, 0.65f, 12.4f, cMetalDark)
+        for (i in 0 until 4) {
+            val lz = (i - 1.5f) * 3.0f
+            b.addCylinderX(-4.65f, 23.85f, lz, 1.38f, 1.65f, 10, cChrome)
+            b.addCylinderX(-4.35f, 23.85f, lz, 1.48f, 1.15f, 10, cMetalDark)
+            b.addCylinderX(-3.65f, 23.85f, lz, 1.15f, 0.35f, 10, cRoofLamp)
+            b.addCylinderX(-3.45f, 23.85f, lz, 0.62f, 0.25f, 8, cLampCore)
+        }
 
         return b.build()
     }
@@ -374,24 +521,34 @@ object StadiumMeshBuilder3D {
      * Chunky oversized knobby off-road 3D wheel (rotates around local Z axle, steers around local Y).
      */
     fun buildWheelMesh(): Mesh {
-        val b = SolidBuilder(260)
-        val cRubber = Color.valueOf("151922")
-        val cTread = Color.valueOf("262E3D")
+        val b = SolidBuilder(560)
+        val cRubber = Color.valueOf("141821")
+        val cSidewall = Color.valueOf("1E2533")
+        val cTread = Color.valueOf("2A3344")
         val cRim = Color.valueOf("CBD5E1")
-        val cHub = Color.valueOf("475569")
+        val cRimDark = Color.valueOf("334155")
+        val cHub = Color.valueOf("64748B")
 
-        // Main chunky rubber tire cylinder along Z axis
-        b.addCylinderZ(0f, 0f, 0f, 6.5f, 5.5f, 12, cRubber)
-        // Alloy rim & hubcap
-        b.addCylinderZ(0f, 0f, 0f, 3.4f, 5.85f, 10, cRim)
-        b.addCylinderZ(0f, 0f, 0f, 1.5f, 6.1f, 8, cHub)
+        // Main chunky rubber tire carcass + slight sidewall bead shoulder
+        b.addCylinderZ(0f, 0f, 0f, 6.5f, 5.8f, 14, cRubber)
+        b.addCylinderZ(0f, 0f, 0f, 5.45f, 6.08f, 14, cSidewall)
+        // Deep-dish machined alloy rim, dark recessed barrel, 5 spokes & center hubcap
+        b.addCylinderZ(0f, 0f, 0f, 3.55f, 6.22f, 10, cRim)
+        b.addCylinderZ(0f, 0f, 0f, 2.60f, 6.32f, 10, cRimDark)
+        for (i in 0 until 5) {
+            val a = i * (PI.toFloat() * 2f / 5f)
+            val sx = cos(a.toDouble()).toFloat() * 1.65f
+            val sy = sin(a.toDouble()).toFloat() * 1.65f
+            b.addOrientedBox(sx, sy, 0f, 2.5f, 0.85f, 6.42f, a, cRim)
+        }
+        b.addCylinderZ(0f, 0f, 0f, 1.25f, 6.56f, 8, cHub)
 
-        // 6 bold knobby tread lugs around circumference so wheel spin is clearly visible!
-        for (i in 0 until 6) {
-            val a = i * (PI.toFloat() * 2f / 6f)
-            val lx = cos(a.toDouble()).toFloat() * 6.3f
-            val ly = sin(a.toDouble()).toFloat() * 6.3f
-            b.addBox(lx, ly, 0f, 2.2f, 2.2f, 5.2f, cTread)
+        // 8 radially oriented knobby tread lugs so wheel spin reads sharply from overhead
+        for (i in 0 until 8) {
+            val a = i * (PI.toFloat() * 2f / 8f)
+            val lx = cos(a.toDouble()).toFloat() * 6.55f
+            val ly = sin(a.toDouble()).toFloat() * 6.55f
+            b.addOrientedBox(lx, ly, 0f, 1.75f, 2.35f, 5.45f, a, cTread)
         }
         return b.build()
     }
@@ -746,6 +903,112 @@ object StadiumMeshBuilder3D {
             addQuad(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, -1f, 0f, 0f, color)
         }
 
+        /** Adds a box rotated by [rotZRad] around the Z axis centered at ([cx], [cy], [cz]). */
+        fun addOrientedBox(
+            cx: Float, cy: Float, cz: Float,
+            sx: Float, sy: Float, sz: Float,
+            rotZRad: Float,
+            color: Color,
+        ) {
+            val hx = sx * 0.5f
+            val hy = sy * 0.5f
+            val hz = sz * 0.5f
+            val c = cos(rotZRad.toDouble()).toFloat()
+            val s = sin(rotZRad.toDouble()).toFloat()
+            val z0 = cz - hz
+            val z1 = cz + hz
+
+            // Local corners in XY rotated into world XY: (-hx,-hy), (+hx,-hy), (+hx,+hy), (-hx,+hy)
+            val x00 = cx - hx * c + hy * s
+            val y00 = cy - hx * s - hy * c
+            val x10 = cx + hx * c + hy * s
+            val y10 = cy + hx * s - hy * c
+            val x11 = cx + hx * c - hy * s
+            val y11 = cy + hx * s + hy * c
+            val x01 = cx - hx * c - hy * s
+            val y01 = cy - hx * s + hy * c
+
+            // +Y Top
+            addQuad(x01, y01, z1, x11, y11, z1, x11, y11, z0, x01, y01, z0, -s, c, 0f, color)
+            // -Y Bottom
+            addQuad(x00, y00, z0, x10, y10, z0, x10, y10, z1, x00, y00, z1, s, -c, 0f, color)
+            // +Z Front
+            addQuad(x00, y00, z1, x10, y10, z1, x11, y11, z1, x01, y01, z1, 0f, 0f, 1f, color)
+            // -Z Back
+            addQuad(x10, y10, z0, x00, y00, z0, x01, y01, z0, x11, y11, z0, 0f, 0f, -1f, color)
+            // +X Right
+            addQuad(x10, y10, z1, x10, y10, z0, x11, y11, z0, x11, y11, z1, c, s, 0f, color)
+            // -X Left
+            addQuad(x00, y00, z0, x00, y00, z1, x01, y01, z1, x01, y01, z0, -c, -s, 0f, color)
+        }
+
+        /** Extrudes a convex CCW 2D polygon in the XY plane along Z centered at [cz] with total [depth]. */
+        fun addSidePrismZ(ptsX: FloatArray, ptsY: FloatArray, cz: Float, depth: Float, color: Color) {
+            val n = ptsX.size
+            val z0 = cz - depth * 0.5f
+            val z1 = cz + depth * 0.5f
+
+            // +Z cap
+            val fBase = vertexCount
+            for (i in 0 until n) addVertex(ptsX[i], ptsY[i], z1, 0f, 0f, 1f, color)
+            for (i in 1 until n - 1) addTri(fBase, fBase + i, fBase + i + 1)
+
+            // -Z cap
+            val bBase = vertexCount
+            for (i in 0 until n) addVertex(ptsX[i], ptsY[i], z0, 0f, 0f, -1f, color)
+            for (i in 1 until n - 1) addTri(bBase, bBase + i + 1, bBase + i)
+
+            // Side faces with exact outward edge normals
+            for (i in 0 until n) {
+                val j = (i + 1) % n
+                val dx = ptsX[j] - ptsX[i]
+                val dy = ptsY[j] - ptsY[i]
+                val len = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-4f)
+                addQuad(
+                    ptsX[j], ptsY[j], z1,
+                    ptsX[i], ptsY[i], z1,
+                    ptsX[i], ptsY[i], z0,
+                    ptsX[j], ptsY[j], z0,
+                    dy / len, -dx / len, 0f,
+                    color,
+                )
+            }
+        }
+
+        fun addCylinderX(cx: Float, cy: Float, cz: Float, radius: Float, length: Float, segs: Int, color: Color) {
+            val x0 = cx - length * 0.5f
+            val x1 = cx + length * 0.5f
+            val frontCenter = addVertex(x1, cy, cz, 1f, 0f, 0f, color)
+            val backCenter = addVertex(x0, cy, cz, -1f, 0f, 0f, color)
+
+            for (i in 0 until segs) {
+                val a0 = i * (PI.toFloat() * 2f / segs)
+                val a1 = (i + 1) * (PI.toFloat() * 2f / segs)
+                val c0 = cos(a0.toDouble()).toFloat()
+                val s0 = sin(a0.toDouble()).toFloat()
+                val c1 = cos(a1.toDouble()).toFloat()
+                val s1 = sin(a1.toDouble()).toFloat()
+                val ny = (c0 + c1) * 0.5f
+                val nz = (s0 + s1) * 0.5f
+                val nLen = sqrt(ny * ny + nz * nz).coerceAtLeast(1e-4f)
+
+                addQuad(
+                    x0, cy + c1 * radius, cz + s1 * radius,
+                    x1, cy + c1 * radius, cz + s1 * radius,
+                    x1, cy + c0 * radius, cz + s0 * radius,
+                    x0, cy + c0 * radius, cz + s0 * radius,
+                    0f, ny / nLen, nz / nLen,
+                    color,
+                )
+                val f0 = addVertex(x1, cy + c0 * radius, cz + s0 * radius, 1f, 0f, 0f, color)
+                val f1 = addVertex(x1, cy + c1 * radius, cz + s1 * radius, 1f, 0f, 0f, color)
+                addTri(frontCenter, f0, f1)
+                val bk0 = addVertex(x0, cy + c0 * radius, cz + s0 * radius, -1f, 0f, 0f, color)
+                val bk1 = addVertex(x0, cy + c1 * radius, cz + s1 * radius, -1f, 0f, 0f, color)
+                addTri(backCenter, bk1, bk0)
+            }
+        }
+
         fun addCylinderY(cx: Float, cy: Float, cz: Float, radius: Float, height: Float, segs: Int, color: Color) {
             val y0 = cy - height * 0.5f
             val y1 = cy + height * 0.5f
@@ -818,6 +1081,7 @@ object StadiumMeshBuilder3D {
         }
 
         fun build(): Mesh {
+            check(vertexCount <= Short.MAX_VALUE) { "SolidBuilder vertex overflow: $vertexCount > ${Short.MAX_VALUE}" }
             val outV = verts.copyOf(vertexCount * 7)
             val outI = indices.copyOf(indexCount)
             return Mesh(true, vertexCount, indexCount, solidAttributes).apply {

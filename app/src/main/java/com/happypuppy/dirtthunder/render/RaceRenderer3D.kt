@@ -254,8 +254,8 @@ class RaceRenderer3D(
                 val spd = t.speed()
                 val fx = cos(t.headingRad.toDouble()).toFloat()
                 val fy = sin(t.headingRad.toDouble()).toFloat()
-                val rearX = t.x - fx * 16f
-                val rearY = t.y - fy * 16f
+                val rearX = t.x - fx * 18.5f
+                val rearY = t.y - fy * 18.5f
                 val startZ = 4f + t.z * 0.88f
 
                 if (!t.isAirborne && t.skidIntensity > 0.08f) {
@@ -468,10 +468,34 @@ class RaceRenderer3D(
 
             val steerDeg = -t.steeringInput * 26f
             val spin = wheelSpinDeg[i]
-            drawTruckWheel(mShader, wMesh, modelMat, 10.5f, 6.2f, -9.8f, steerDeg, spin)
-            drawTruckWheel(mShader, wMesh, modelMat, 10.5f, 6.2f, 9.8f, steerDeg, spin)
-            drawTruckWheel(mShader, wMesh, modelMat, -10.5f, 6.2f, -9.8f, 0f, spin)
-            drawTruckWheel(mShader, wMesh, modelMat, -10.5f, 6.2f, 9.8f, 0f, spin)
+            drawTruckWheel(
+                mShader, wMesh, modelMat,
+                StadiumMeshBuilder3D.TRUCK_FRONT_AXLE_X,
+                StadiumMeshBuilder3D.TRUCK_WHEEL_Y,
+                -StadiumMeshBuilder3D.TRUCK_WHEEL_HALF_TRACK,
+                steerDeg, spin,
+            )
+            drawTruckWheel(
+                mShader, wMesh, modelMat,
+                StadiumMeshBuilder3D.TRUCK_FRONT_AXLE_X,
+                StadiumMeshBuilder3D.TRUCK_WHEEL_Y,
+                StadiumMeshBuilder3D.TRUCK_WHEEL_HALF_TRACK,
+                steerDeg, spin,
+            )
+            drawTruckWheel(
+                mShader, wMesh, modelMat,
+                StadiumMeshBuilder3D.TRUCK_REAR_AXLE_X,
+                StadiumMeshBuilder3D.TRUCK_WHEEL_Y,
+                -StadiumMeshBuilder3D.TRUCK_WHEEL_HALF_TRACK,
+                0f, spin,
+            )
+            drawTruckWheel(
+                mShader, wMesh, modelMat,
+                StadiumMeshBuilder3D.TRUCK_REAR_AXLE_X,
+                StadiumMeshBuilder3D.TRUCK_WHEEL_Y,
+                StadiumMeshBuilder3D.TRUCK_WHEEL_HALF_TRACK,
+                0f, spin,
+            )
         }
 
         // 3. Translucent Depth-Tested 3D Pass (Water, Ground Shadows, Batched Skids + Batched Particles)
@@ -499,7 +523,11 @@ class RaceRenderer3D(
                 TerrainHeightfield.toWorldX(t.x) + t.z * 0.18f,
                 groundY + 0.8f,
                 TerrainHeightfield.toWorldZ(t.y) + t.z * 0.18f,
-            ).rotate(Vector3.Y, headingDeg).scale(19f * shadowScale, 1f, 13f * shadowScale)
+            ).rotate(Vector3.Y, headingDeg).scale(
+                StadiumMeshBuilder3D.TRUCK_SHADOW_HALF_LEN * shadowScale,
+                1f,
+                StadiumMeshBuilder3D.TRUCK_SHADOW_HALF_WIDTH * shadowScale,
+            )
             drawUnlitMesh(uShader, disc, modelMat, 0.03f, 0.02f, 0.04f, alpha)
         }
 
@@ -591,49 +619,10 @@ class RaceRenderer3D(
             pushBillboardQuad(TerrainHeightfield.toWorldX(p.x), py, TerrainHeightfield.toWorldZ(p.y), s, s, col)
         }
 
-        // 4. Truck Headlamps, Ground Headlight Pools, Brake Lights & Nitro Exhaust Plumes
-        val lampCol = packColor(1.0f, 0.96f, 0.82f, 0.85f)
-        val nitroCyan = packColor(0.14f, 0.92f, 1.0f, 0.95f)
-        val nitroOrange = packColor(1.0f, 0.62f, 0.16f, 0.72f)
-        for (i in 0 until 4) {
-            val t = engine.trucks[i]
-            val fx = cos(t.headingRad.toDouble()).toFloat()
-            val fy = sin(t.headingRad.toDouble()).toFloat()
-            val rx = -fy
-            val ry = fx
-            val groundY = heightAt(t.x, t.y)
-            val truckY = groundY + t.z * 0.88f + 9.8f
-
-            // Twin headlamp bulbs
-            val noseX = t.x + fx * 18f
-            val noseY = t.y + fy * 18f
-            pushBillboardQuad(TerrainHeightfield.toWorldX(noseX - rx * 5.6f), truckY, TerrainHeightfield.toWorldZ(noseY - ry * 5.6f), 3.2f, 3.2f, lampCol)
-            pushBillboardQuad(TerrainHeightfield.toWorldX(noseX + rx * 5.6f), truckY, TerrainHeightfield.toWorldZ(noseY + ry * 5.6f), 3.2f, 3.2f, lampCol)
-
-            // Red brake / tail lights
-            val braking = t.brakeHeld || t.skidIntensity > 0.35f
-            val tailCol = packColor(1.0f, 0.16f, 0.16f, if (braking) 0.84f else 0.30f)
-            val tailR = if (braking) 3.4f else 2.2f
-            val tailX = t.x - fx * 17.5f
-            val tailY = t.y - fy * 17.5f
-            pushBillboardQuad(TerrainHeightfield.toWorldX(tailX - rx * 5.8f), truckY, TerrainHeightfield.toWorldZ(tailY - ry * 5.8f), tailR, tailR, tailCol)
-            pushBillboardQuad(TerrainHeightfield.toWorldX(tailX + rx * 5.8f), truckY, TerrainHeightfield.toWorldZ(tailY + ry * 5.8f), tailR, tailR, tailCol)
-
-            // Nitro exhaust plume
-            if (t.isNitroActive) {
-                val nx1 = t.x - fx * 24f
-                val ny1 = t.y - fy * 24f
-                val nx2 = t.x - fx * 33f
-                val ny2 = t.y - fy * 33f
-                pushBillboardQuad(TerrainHeightfield.toWorldX(nx1), truckY - 1.5f, TerrainHeightfield.toWorldZ(ny1), 10.5f, 8.5f, nitroCyan)
-                pushBillboardQuad(TerrainHeightfield.toWorldX(nx2), truckY - 1.2f, TerrainHeightfield.toWorldZ(ny2), 7.5f, 6.5f, nitroOrange)
-            }
-        }
-
-        // 5. Hot self-lit 3D particles (Nitro flames & collision sparks)
+        // 4. Hot self-lit 3D particles (Nitro flames & collision sparks)
         appendParticleQuads(emissiveOnly = true)
 
-        // 6. Grandstand Crowd Camera Flashes seated along the 3D north tiers
+        // 5. Grandstand Crowd Camera Flashes seated along the 3D north tiers
         if (!reducedMotion) {
             val flashes = currentDressing.crowdFlashes
             for (idx in flashes.indices) {
@@ -657,7 +646,74 @@ class RaceRenderer3D(
 
         flushQuadBatch()
 
+        // 6. Depth-tested truck headlamps, brake/tail lights & nitro exhaust plumes
+        //    (transformed with exact truck pitch/roll so lights never bleed through cabs or hide grilles!)
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
+        Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
+        Gdx.gl.glDepthMask(false)
+
+        beginQuadBatch()
+        val lampCol = packColor(1.0f, 0.96f, 0.78f, 0.42f)
+        val nitroCyan = packColor(0.14f, 0.92f, 1.0f, 0.92f)
+        val nitroOrange = packColor(1.0f, 0.62f, 0.16f, 0.68f)
+        val camX = cam3d.position.x
+        val camZ = cam3d.position.z
+        for (i in 0 until 4) {
+            val t = engine.trucks[i]
+            val tx = TerrainHeightfield.toWorldX(t.x)
+            val tz = TerrainHeightfield.toWorldZ(t.y)
+            val truckY = heightAt(t.x, t.y) + t.z * 0.88f
+            val headingDeg = t.headingRad * 180f / PI.toFloat()
+
+            modelMat.setToTranslation(tx, truckY, tz)
+                .rotate(Vector3.Y, headingDeg)
+                .rotate(Vector3.Z, smoothPitchDeg[i])
+                .rotate(Vector3.X, smoothRollDeg[i])
+
+            val fx = cos(t.headingRad.toDouble()).toFloat()
+            val fz = -sin(t.headingRad.toDouble()).toFloat()
+            val frontFaceDot = (camX - tx) * fx + (camZ - tz) * fz
+
+            // Twin headlamp bulbs (only when nose faces toward camera, so they never bleed through hood/cab)
+            if (frontFaceDot > 0f) {
+                for (side in floatArrayOf(-1f, 1f)) {
+                    scratchProj.set(
+                        StadiumMeshBuilder3D.TRUCK_HEADLIGHT_X,
+                        StadiumMeshBuilder3D.TRUCK_HEADLIGHT_Y,
+                        side * StadiumMeshBuilder3D.TRUCK_HEADLIGHT_Z,
+                    ).mul(modelMat)
+                    pushBillboardQuad(scratchProj.x, scratchProj.y, scratchProj.z, 1.9f, 1.3f, lampCol)
+                }
+            }
+
+            // Red brake / tail lights (only when rear faces toward camera, so they never bleed onto grille)
+            if (frontFaceDot < 0f) {
+                val braking = t.brakeHeld || t.skidIntensity > 0.35f
+                val tailCol = packColor(1.0f, 0.16f, 0.16f, if (braking) 0.64f else 0.28f)
+                val tailW = if (braking) 2.4f else 1.7f
+                val tailH = if (braking) 1.9f else 1.4f
+                for (side in floatArrayOf(-1f, 1f)) {
+                    scratchProj.set(
+                        StadiumMeshBuilder3D.TRUCK_TAILLIGHT_X,
+                        StadiumMeshBuilder3D.TRUCK_TAILLIGHT_Y,
+                        side * StadiumMeshBuilder3D.TRUCK_TAILLIGHT_Z,
+                    ).mul(modelMat)
+                    pushBillboardQuad(scratchProj.x, scratchProj.y, scratchProj.z, tailW, tailH, tailCol)
+                }
+            }
+
+            // Nitro exhaust plume behind rear step bumper
+            if (t.isNitroActive) {
+                scratchProj.set(-StadiumMeshBuilder3D.TRUCK_NITRO_OFFSET_1, 8.8f, 0f).mul(modelMat)
+                pushBillboardQuad(scratchProj.x, scratchProj.y, scratchProj.z, 10.5f, 8.5f, nitroCyan)
+                scratchProj.set(-StadiumMeshBuilder3D.TRUCK_NITRO_OFFSET_2, 9.1f, 0f).mul(modelMat)
+                pushBillboardQuad(scratchProj.x, scratchProj.y, scratchProj.z, 7.5f, 6.5f, nitroOrange)
+            }
+        }
+        flushQuadBatch()
+
         Gdx.gl.glDepthMask(true)
+        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         GameUiPrimitives.enableAlphaBlend()
     }
 
