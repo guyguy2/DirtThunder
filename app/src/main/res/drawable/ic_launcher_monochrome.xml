@@ -4,8 +4,27 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Monochrome off-road truck silhouette inside 66dp safe zone -->
-    <path android:fillColor="#FFFFFF" android:pathData="M31,32 L40,32 L40,46 L31,46 Z M68,32 L77,32 L77,46 L68,46 Z M31,61 L40,61 L40,76 L31,76 Z M68,61 L77,61 L77,76 L68,76 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M39,28 L69,28 L69,77 L39,77 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M46,77 L49,85 L52,77 Z M56,77 L59,85 L62,77 Z" />
+    <!-- Crisp monochrome 4x4 off-road pickup truck silhouette (#FFFFFF only, inside 66dp safe circle) -->
+    <!-- Pickup truck profile: boxy cargo bed (left), tall square cab with windshield cutout, long flat hood (right), raised bumper -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M28,47 L46,47 L48,36 L62,36 L66,46 L79,47 L80,57 L74,59 L30,59 L28,56 Z M50.5,39.5 L60.5,39.5 L63.2,46.5 L49.5,46.5 Z" />
+    <!-- Diagonal off-road tubular roll bar in cargo bed + flat twin roof light bar -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,47 L45,38 L47.5,38 L40,47 Z M49.5,33.2 L60.5,33.2 L60.5,35.4 L49.5,35.4 Z" />
+    <!-- Twin rear nitro exhaust flame jets -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M26.5,51 L21.5,52.8 L26.5,54.6 Z M26.5,55.5 L22.5,57 L26.5,58.5 Z" />
+    <!-- Oversized knobby off-road wheels with crisp hub cutouts -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M34,63.5 A8,8 0 1,0 50,63.5 A8,8 0 1,0 34,63.5 Z M38.8,63.5 A3.2,3.2 0 1,0 45.2,63.5 A3.2,3.2 0 1,0 38.8,63.5 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M59,63.5 A8,8 0 1,0 75,63.5 A8,8 0 1,0 59,63.5 Z M63.8,63.5 A3.2,3.2 0 1,0 70.2,63.5 A3.2,3.2 0 1,0 63.8,63.5 Z" />
 </vector>
