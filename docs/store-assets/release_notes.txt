@@ -1,0 +1,5 @@
+Initial release of Dirt Thunder!
+- 16-heat Championship across 8 original stadium tracks (forward and reverse Loop 2) plus Quick Race.
+- Alternating sunlit daytime arenas and floodlit night stadiums with lifted 4x4 pickup trucks.
+- 5-stat Speed Shop upgrades with automatic local save and best lap tracking.
+- Auto-accelerate with Left/Right or Virtual Wheel steering, Nitro, Brake/Drift, and haptics.

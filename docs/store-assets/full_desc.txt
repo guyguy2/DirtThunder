@@ -1,0 +1,26 @@
+Drop into alternating sunlit daytime arenas and floodlit night stadiums and drift your lifted 4x4 pickup truck across packed red clay, deep mud bogs, water traps, washboard moguls, and big-air jump ramps. Dirt Thunder brings single-screen arcade off-road racing to Android with chunky retro style, crisp angled 3D stadium visuals, and instant pick-up-and-play heats.
+
+Every circuit fits cleanly on one landscape screen so you can read every corner, ramp, mud pit, rival truck, and blinking track pickup at a glance.
+
+CHAMPIONSHIP & QUICK RACE
+- 16-Heat Championship: Race 8 original stadium circuits forward in Loop 1 and reversed in Loop 2 (4 laps per heat).
+- Day & Night Stadiums: Battle under crisp daylight skies and golden afternoons with headlights off, then take on floodlit night and stormy arenas with glowing truck headlights and tower cones.
+- 8 Original Arenas: Canyon Blaster, Mesa Switchback, Forked Gulch, Swamp Basin, Crossfire 8, Roller Ridge, Hairpin Pass, and Apex Dome.
+- Quick Race: Jump straight into unlocked tracks to chase podium finishes and faster lap records.
+- 3 Rival Archetypes: Battle Steel Ace, Cobalt Brawler, and Amber Drifter with progressive heat-by-heat tuning and fair pacing.
+
+SPEED SHOP UPGRADES
+- Grab mid-race gold cash bags and cyan nitro canisters right off the dirt while holding your racing line.
+- Invest podium payouts and bonus pickups between heats into 5 upgrade stats: Top Speed, Accel, Tires, Shocks, and Nitro stock.
+- Automatic local save keeps your season progress, upgrades, and best lap times ready whenever you return.
+
+CONTROLS, AUDIO & ACCESSIBILITY
+- Mobile-First Controls: Auto-accelerate with responsive Left/Right steering zones, dedicated Nitro burst, and Brake/Drift tap.
+- Alternate Steering Option: Switch to Virtual Steering Wheel anytime in Settings.
+- Arcade Audio & Feel: Original rock-inspired music loops, punchy synthesized engine and impact SFX, and optional haptic feedback.
+- Play Comfortably: Independent Sound, Music, Haptics, and Reduced Motion toggles plus automatic pause when backgrounded.
+
+100% OFFLINE & AD-FREE
+Zero ads, zero accounts, zero tracking, zero in-app purchases, and zero internet permission required. Your Championship save, Speed Shop upgrades, best laps, and settings stay privately on your device.
+
+Source code & feedback: https://github.com/guyguy2/DirtThunder
