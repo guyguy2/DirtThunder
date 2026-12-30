@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.DirtThunder.Base" parent="@android:style/Theme.NoTitleBar">
+        <item name="android:windowBackground">@color/dirt_stadium_bg</item>
+        <item name="android:colorBackground">@color/dirt_stadium_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.DirtThunder" parent="Theme.DirtThunder.Base" />
+
+    <!-- Android 12+ system splash theme matching dark night-stadium polarity (#0B1020). -->
+    <style name="Theme.DirtThunder.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/dirt_stadium_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/splash_icon_bg</item>
+        <item name="postSplashScreenTheme">@style/Theme.DirtThunder</item>
+    </style>
+</resources>

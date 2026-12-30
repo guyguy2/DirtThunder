@@ -1,0 +1,276 @@
+package com.happypuppy.dirtthunder.ui
+
+import com.badlogic.gdx.graphics.Color
+import com.badlogic.gdx.graphics.g2d.BitmapFont
+import com.badlogic.gdx.graphics.g2d.GlyphLayout
+import com.badlogic.gdx.graphics.g2d.SpriteBatch
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer
+import com.happypuppy.dirtthunder.input.TouchControlController
+import com.happypuppy.dirtthunder.render.DirtSprites
+import com.happypuppy.dirtthunder.render.GameUiPalette
+import com.happypuppy.dirtthunder.render.GameUiPrimitives
+import com.happypuppy.dirtthunder.render.UiIcons
+import com.happypuppy.dirtthunder.sim.GameMode
+import com.happypuppy.dirtthunder.sim.RaceEngine
+import com.happypuppy.dirtthunder.sim.SpeedShop
+import com.happypuppy.dirtthunder.sim.SteeringMode
+import com.happypuppy.dirtthunder.sim.Tuning
+import kotlin.math.sin
+
+/**
+ * Renders the top Option A tabular HUD bar, 3-2-1-GO start lights,
+ * and safe-area-inset landscape touch controls (Buttons or Virtual Wheel + Nitro/Brake).
+ */
+class HudRenderer(
+    private val sprites: DirtSprites,
+) {
+    private val layout = GlyphLayout()
+    private val scratchColor = Color()
+    private var pulseTime = 0f
+
+    var hudControls: List<UiControlSpec> = DirtUiControls.hudControls()
+        private set
+
+    fun updateLayout(worldRight: Float, worldTop: Float, rightInset: Float, topInset: Float) {
+        hudControls = DirtUiControls.hudControls(worldRight, worldTop, rightInset, topInset)
+    }
+
+    fun render(
+        batch: SpriteBatch,
+        shapes: ShapeRenderer,
+        font: BitmapFont,
+        engine: RaceEngine,
+        controls: TouchControlController,
+        steeringMode: SteeringMode,
+        muted: Boolean,
+        reducedMotion: Boolean,
+        worldLeft: Float,
+        worldRight: Float,
+        worldTop: Float,
+        leftInset: Float,
+        topInset: Float,
+        dt: Float,
+    ) {
+        pulseTime += dt
+        val pt = engine.playerTruck
+        val topY = worldTop - topInset - 54f
+        val safeLeft = worldLeft + leftInset + 14f
+
+        // --- TOP HUD BAR SHAPES ---
+        GameUiPrimitives.enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+
+        // Left stats pill (Position + Lap + Cash/Time)
+        val leftPill = HitRect(safeLeft, topY, 326f, 46f)
+        GameUiPrimitives.drawFramedCard(shapes, leftPill, GameUiPalette.SURFACE_HUD, GameUiPalette.BORDER_SUBTLE, 12f, 1.5f)
+
+        // Position accent badge inside left pill
+        val posColor = when (pt.finishPosition) {
+            1 -> GameUiPalette.ACCENT_GOLD
+            2 -> GameUiPalette.TRUCK_STEEL
+            3 -> GameUiPalette.ACCENT_CLAY
+            else -> GameUiPalette.SURFACE_ELEVATED
+        }
+        GameUiPrimitives.drawRoundedRectFilled(shapes, leftPill.x + 5f, leftPill.y + 5f, 64f, 36f, 8f, posColor)
+
+        // Center track + nitro stock pill
+        val centerPill = HitRect(480f - 142f, topY, 284f, 46f)
+        GameUiPrimitives.drawFramedCard(shapes, centerPill, GameUiPalette.SURFACE_HUD, GameUiPalette.BORDER_SUBTLE, 12f, 1.5f)
+
+        // Nitro stock indicator pips inside center pill (up to 6 visible pips + numeric count if > 6)
+        val shownPips = minOf(pt.nitroStock, 6)
+        val pipW = 10f
+        val pipGap = 4f
+        val pipStartX = centerPill.centerX - ((6 * pipW + 5 * pipGap) * 0.5f)
+        for (i in 0 until 6) {
+            val col = if (i < shownPips) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.SURFACE_ELEVATED
+            GameUiPrimitives.drawRoundedRectFilled(shapes, pipStartX + i * (pipW + pipGap), centerPill.y + 6f, pipW, 8f, 3f, col)
+        }
+
+        // Top-right Tier 1 Icon-Only buttons (Mute + Pause)
+        for (ctrl in hudControls) {
+            GameUiPrimitives.drawFramedCard(shapes, ctrl.rect, GameUiPalette.SURFACE_HUD, GameUiPalette.BORDER_SUBTLE, 12f, 1.5f)
+            when (ctrl.id) {
+                "hud_mute" -> UiIcons.drawSound(shapes, ctrl.rect.centerX, ctrl.rect.centerY, 24f, muted, GameUiPalette.TEXT_PRIMARY)
+                "hud_pause" -> UiIcons.drawPause(shapes, ctrl.rect.centerX, ctrl.rect.centerY, 22f, GameUiPalette.TEXT_PRIMARY)
+            }
+        }
+
+        // --- BOTTOM TOUCH CONTROLS ---
+        val steerHintPulse = if (!reducedMotion && engine.heatIndex == 0 && engine.raceElapsedSec < 4.5f && !engine.isCountdownActive) {
+            0.5f + 0.5f * sin((pulseTime * 7f).toDouble()).toFloat()
+        } else {
+            0f
+        }
+
+        if (steeringMode == SteeringMode.WHEEL) {
+            val wr = controls.wheelRect
+            scratchColor.set(0.067f, 0.094f, 0.173f, 0.72f)
+            shapes.color = scratchColor
+            shapes.circle(wr.centerX, wr.centerY, wr.w * 0.5f, 28)
+            UiIcons.drawSteeringWheel(
+                shapes,
+                wr.centerX,
+                wr.centerY,
+                wr.w * 0.44f,
+                controls.wheelAngleDeg,
+                if (steerHintPulse > 0.3f) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.TEXT_PRIMARY,
+                GameUiPalette.SURFACE_HUD,
+            )
+        } else {
+            drawSteerPad(shapes, controls.leftButtonRect, pointingRight = false, pressed = controls.isLeftPressed, pulse = steerHintPulse)
+            drawSteerPad(shapes, controls.rightButtonRect, pointingRight = true, pressed = controls.isRightPressed, pulse = steerHintPulse)
+        }
+
+        // Brake / Drift button
+        val br = controls.brakeButtonRect
+        val brakeBg = if (controls.brakeHeld) GameUiPalette.ACCENT_WARN else Color(0.067f, 0.094f, 0.173f, 0.78f)
+        val brakeBorder = if (controls.brakeHeld) GameUiPalette.TEXT_PRIMARY else GameUiPalette.ACCENT_WARN
+        GameUiPrimitives.drawFramedCard(shapes, br, brakeBg, brakeBorder, 18f, 2f)
+        UiIcons.drawBrakeIcon(shapes, br.centerX, br.centerY + 7f, 28f, if (controls.brakeHeld) GameUiPalette.TEXT_DARK else GameUiPalette.ACCENT_WARN)
+
+        // Primary NITRO button (circular glowing ring)
+        val nr = controls.nitroButtonRect
+        val hasNitro = pt.nitroStock > 0
+        val nitroPulse = if (!reducedMotion && hasNitro && !pt.isNitroActive) {
+            0.5f + 0.5f * sin((pulseTime * 5f).toDouble()).toFloat()
+        } else {
+            0f
+        }
+        val ringColor = when {
+            pt.isNitroActive -> GameUiPalette.ACCENT_GOLD
+            hasNitro -> GameUiPalette.ACCENT_PRIMARY
+            else -> GameUiPalette.BORDER_SUBTLE
+        }
+        shapes.color = ringColor
+        shapes.circle(nr.centerX, nr.centerY, nr.w * 0.5f + nitroPulse * 2.5f, 28)
+        scratchColor.set(
+            if (controls.isNitroHeld || pt.isNitroActive) 0.09f else 0.067f,
+            if (controls.isNitroHeld || pt.isNitroActive) 0.28f else 0.094f,
+            if (controls.isNitroHeld || pt.isNitroActive) 0.36f else 0.173f,
+            0.88f,
+        )
+        shapes.color = scratchColor
+        shapes.circle(nr.centerX, nr.centerY, nr.w * 0.5f - 3.5f, 28)
+
+        // Countdown Start Lights Banner
+        if (engine.isCountdownActive) {
+            val banner = HitRect(480f - 130f, 270f - 46f, 260f, 92f)
+            GameUiPrimitives.drawFramedCard(shapes, banner, GameUiPalette.SURFACE_CARD, GameUiPalette.ACCENT_CLAY, 16f, 2f)
+            val num = engine.lastCountdownNumber
+            for (i in 0 until 3) {
+                val lx = banner.centerX - 64f + i * 64f
+                val ly = banner.y + 30f
+                val lit = (3 - i) >= num && num in 1..3
+                shapes.color = if (lit) GameUiPalette.ACCENT_WARN else GameUiPalette.SURFACE_ELEVATED
+                shapes.circle(lx, ly, 16f, 18)
+            }
+        }
+        shapes.end()
+
+        // --- HUD TEXT & NITRO ICON PASS ---
+        batch.begin()
+        val posStr = when (pt.finishPosition) {
+            1 -> "1ST"
+            2 -> "2ND"
+            3 -> "3RD"
+            else -> "4TH"
+        }
+        val posTextCol = if (pt.finishPosition <= 3) GameUiPalette.TEXT_DARK else GameUiPalette.TEXT_PRIMARY
+        GameUiPrimitives.drawCenteredText(batch, font, layout, posStr, leftPill.x + 37f, leftPill.centerY, 1.2f, posTextCol)
+
+        val lapStr = "LAP ${pt.lap}/${Tuning.LAPS_PER_HEAT}"
+        GameUiPrimitives.drawLeftText(batch, font, layout, lapStr, leftPill.x + 82f, leftPill.centerY, 1.15f, GameUiPalette.TEXT_PRIMARY)
+
+        val rightStatStr = if (engine.mode == GameMode.CHAMPIONSHIP) {
+            SpeedShop.formatCash(engine.championship.cash)
+        } else {
+            formatTime(engine.raceElapsedSec)
+        }
+        val rightStatCol = if (engine.mode == GameMode.CHAMPIONSHIP) GameUiPalette.ACCENT_GOLD else GameUiPalette.ACCENT_PRIMARY
+        GameUiPrimitives.drawRightText(batch, font, layout, rightStatStr, leftPill.right - 14f, leftPill.centerY, 1.15f, rightStatCol)
+
+        // Track name + Heat/Rev badge
+        val trackTitle = if (engine.mode == GameMode.CHAMPIONSHIP) {
+            "H${engine.heatIndex + 1} ${engine.track.displayName}"
+        } else {
+            engine.track.displayName
+        }
+        GameUiPrimitives.drawCenteredText(batch, font, layout, trackTitle, centerPill.centerX, centerPill.top - 15f, 0.95f, GameUiPalette.TEXT_PRIMARY)
+
+        // Brake mini label
+        GameUiPrimitives.drawCenteredText(
+            batch,
+            font,
+            layout,
+            "DRIFT",
+            br.centerX,
+            br.y + 15f,
+            0.78f,
+            if (controls.brakeHeld) GameUiPalette.TEXT_DARK else GameUiPalette.TEXT_SECONDARY,
+        )
+
+        // Nitro icon + count inside Nitro circle
+        val nTex = sprites.pickupNitro
+        val nH = 34f
+        val nW = nH * (nTex.width.toFloat() / maxOf(1f, nTex.height.toFloat()))
+        batch.setColor(1f, 1f, 1f, if (hasNitro) 1f else 0.35f)
+        batch.draw(nTex, nr.centerX - nW * 0.5f, nr.centerY - 4f, nW, nH)
+        batch.setColor(1f, 1f, 1f, 1f)
+        val nitroLbl = if (pt.isNitroActive) "BOOST!" else "x${pt.nitroStock}"
+        GameUiPrimitives.drawCenteredText(
+            batch,
+            font,
+            layout,
+            nitroLbl,
+            nr.centerX,
+            nr.y + 20f,
+            0.95f,
+            if (pt.isNitroActive) GameUiPalette.ACCENT_GOLD else if (hasNitro) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY,
+        )
+
+        // Countdown label
+        if (engine.isCountdownActive) {
+            val label = when (engine.lastCountdownNumber) {
+                3 -> "READY - 3"
+                2 -> "SET - 2"
+                1 -> "REV - 1"
+                else -> "GO!"
+            }
+            GameUiPrimitives.drawCenteredText(batch, font, layout, label, 480f, 270f + 24f, 1.35f, GameUiPalette.ACCENT_GOLD)
+        }
+        batch.end()
+    }
+
+    private fun drawSteerPad(shapes: ShapeRenderer, rect: HitRect, pointingRight: Boolean, pressed: Boolean, pulse: Float) {
+        val bg = if (pressed) {
+            GameUiPalette.ACCENT_PRIMARY
+        } else {
+            scratchColor.set(0.067f, 0.094f, 0.173f, 0.78f)
+            scratchColor
+        }
+        val border = when {
+            pressed -> GameUiPalette.TEXT_PRIMARY
+            pulse > 0.35f -> GameUiPalette.ACCENT_PRIMARY
+            else -> GameUiPalette.BORDER_SUBTLE
+        }
+        GameUiPrimitives.drawFramedCard(shapes, rect, bg, border, 18f, 2f)
+        val arrowCol = if (pressed) GameUiPalette.TEXT_DARK else GameUiPalette.TEXT_PRIMARY
+        UiIcons.drawArrow(shapes, rect.centerX, rect.centerY, 36f, pointingRight, arrowCol)
+    }
+
+    companion object {
+        fun formatTime(sec: Float): String {
+            if (!sec.isFinite() || sec <= 0f) return "--:--"
+            val totalTenths = (sec * 10f).toInt()
+            val mins = totalTenths / 600
+            val secs = (totalTenths % 600) / 10
+            val tenths = totalTenths % 10
+            return if (mins > 0) {
+                "$mins:${if (secs < 10) "0$secs" else "$secs"}.$tenths"
+            } else {
+                "${if (secs < 10) "0$secs" else "$secs"}.${tenths}s"
+            }
+        }
+    }
+}
