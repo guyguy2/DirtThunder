@@ -6,7 +6,7 @@ Repo-specific contract for **Dirt Thunder** (`com.happypuppy.dirtthunder`). Work
 - **Package ID:** `com.happypuppy.dirtthunder` (intended `cicd/apps.json` alias: `dirtthunder`)
 - **Stack:** libGDX `1.14.2` (Kotlin), Android-first `:app` module (JVM 17, `minSdk = 26`, `compileSdk = 36`, `targetSdk = 36`)
 - **Viewport & Orientation:** `sensorLandscape`, `ExtendViewport(960f, 540f)` Y-up, zero `INTERNET` or ad permissions
-- **Art Direction:** 16-bit Floodlit Night Stadium Arcade (`#0B1020` dark stadium surround, warm floodlit red-clay dirt tracks, crisp SNES/Neo-Geo sprites, high-contrast trucks)
+- **Art Direction:** 16-bit Stadium Arcade alternating bright sunlit daytime heats (no truck headlights or floodlight glare) and floodlit night-stadium heats (`#0B1020` dark surround, warm floodlit red-clay dirt tracks, crisp SNES/Neo-Geo sprites, high-contrast trucks)
 - **Design Contract:** Read [docs/GAME_BRIEF.md](docs/GAME_BRIEF.md) before modifying gameplay, balance, art, or UI; respect `Keep` pins (tied to `sim/Tuning.kt`) and `Avoid` guardrails.
 
 ## Commands

@@ -307,19 +307,25 @@ class RaceRenderer3D(
         val track = engine.track
         ensureTrackMesh(track)
 
-        for (i in 0 until 4) {
-            val t = engine.trucks[i]
-            val fx = cos(t.headingRad.toDouble()).toFloat()
-            val fy = sin(t.headingRad.toDouble()).toFloat()
-            val wx = TerrainHeightfield.toWorldX(t.x + fx * 15f)
-            val wz = TerrainHeightfield.toWorldZ(t.y + fy * 15f)
-            val wy = heightAt(t.x, t.y) + t.z * 0.88f + 10f
-            lightPosArray[i * 3] = wx
-            lightPosArray[i * 3 + 1] = wy
-            lightPosArray[i * 3 + 2] = wz
-            lightDirArray[i * 3] = fx
-            lightDirArray[i * 3 + 1] = -0.22f
-            lightDirArray[i * 3 + 2] = -fy
+        val mood = currentMood
+        val dayFactor = if (mood.isDaytime) 1f else 0f
+        val headlightStrength = if (mood.headlightsEnabled) 1f else 0f
+
+        if (mood.headlightsEnabled) {
+            for (i in 0 until 4) {
+                val t = engine.trucks[i]
+                val fx = cos(t.headingRad.toDouble()).toFloat()
+                val fy = sin(t.headingRad.toDouble()).toFloat()
+                val wx = TerrainHeightfield.toWorldX(t.x + fx * 15f)
+                val wz = TerrainHeightfield.toWorldZ(t.y + fy * 15f)
+                val wy = heightAt(t.x, t.y) + t.z * 0.88f + 10f
+                lightPosArray[i * 3] = wx
+                lightPosArray[i * 3 + 1] = wy
+                lightPosArray[i * 3 + 2] = wz
+                lightDirArray[i * 3] = fx
+                lightDirArray[i * 3 + 1] = -0.22f
+                lightDirArray[i * 3 + 2] = -fy
+            }
         }
 
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
@@ -327,7 +333,7 @@ class RaceRenderer3D(
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glDisable(GL20.GL_BLEND)
 
-        // 1. Sculpted 3D Dirt Terrain Mesh (back-face culled, vertex-evaluated dynamic headlights)
+        // 1. Sculpted 3D Dirt Terrain Mesh (back-face culled, vertex-evaluated dynamic headlights at night)
         Gdx.gl.glEnable(GL20.GL_CULL_FACE)
         Gdx.gl.glCullFace(GL20.GL_BACK)
         val tShader = terrainShader!!
@@ -337,7 +343,10 @@ class RaceRenderer3D(
         tShader.setUniformi("u_texture", 0)
         tShader.setUniformMatrix("u_projView", cam3d.combined)
         tShader.setUniformf("u_camPos", cam3d.position)
-        tShader.setUniformf("u_floodColor", currentMood.floodlightR, currentMood.floodlightG, currentMood.floodlightB)
+        tShader.setUniformf("u_floodColor", mood.floodlightR, mood.floodlightG, mood.floodlightB)
+        tShader.setUniformf("u_ambientColor", mood.ambientR, mood.ambientG, mood.ambientB)
+        tShader.setUniformf("u_dayFactor", dayFactor)
+        tShader.setUniformf("u_headlightStrength", headlightStrength)
         tShader.setUniform3fv("u_lightPos", lightPosArray, 0, 12)
         tShader.setUniform3fv("u_lightDir", lightDirArray, 0, 12)
         terrainMesh!!.render(tShader, GL20.GL_TRIANGLES)
@@ -347,24 +356,28 @@ class RaceRenderer3D(
         val twShader = texturedWallShader!!
         twShader.bind()
         twShader.setUniformMatrix("u_projView", cam3d.combined)
-        twShader.setUniformf("u_floodColor", currentMood.floodlightR, currentMood.floodlightG, currentMood.floodlightB)
+        twShader.setUniformf("u_floodColor", mood.floodlightR, mood.floodlightG, mood.floodlightB)
+        twShader.setUniformf("u_ambientColor", mood.ambientR, mood.ambientG, mood.ambientB)
+        twShader.setUniformf("u_dayFactor", dayFactor)
         Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0)
 
         sprites.stadiumCrowdTier.bind(0)
         twShader.setUniformi("u_texture", 0)
-        twShader.setUniformf("u_brightness", 0.92f)
+        twShader.setUniformf("u_brightness", if (mood.isDaytime) 1.32f else 0.92f)
         stadiumCrowdMesh!!.render(twShader, GL20.GL_TRIANGLES)
 
         sprites.stadiumWallBanners.bind(0)
         twShader.setUniformi("u_texture", 0)
-        twShader.setUniformf("u_brightness", 1.05f)
+        twShader.setUniformf("u_brightness", if (mood.isDaytime) 1.28f else 1.05f)
         stadiumSponsorWallMesh!!.render(twShader, GL20.GL_TRIANGLES)
 
         // 2. Opaque 3D Models (Stadium coping/towers, Tire Barriers, Gantry Arch, Pickups, 4 Trucks + 16 Wheels)
         val mShader = modelShader!!
         mShader.bind()
         mShader.setUniformf("u_camPos", cam3d.position)
-        mShader.setUniformf("u_floodColor", currentMood.floodlightR, currentMood.floodlightG, currentMood.floodlightB)
+        mShader.setUniformf("u_floodColor", mood.floodlightR, mood.floodlightG, mood.floodlightB)
+        mShader.setUniformf("u_ambientColor", mood.ambientR, mood.ambientG, mood.ambientB)
+        mShader.setUniformf("u_dayFactor", dayFactor)
 
         modelMat.idt()
         drawLitMesh(mShader, stadiumBowlMesh!!, modelMat, 1f, 1f, 1f, 0f)
@@ -577,16 +590,18 @@ class RaceRenderer3D(
 
         beginQuadBatch()
 
-        // 1. 4 Elevated 3D Stadium Floodlight Tower Lamp Banks
+        // 1. 4 Elevated 3D Stadium Floodlight Tower Lamp Banks (nighttime only)
         val fl = currentMood
-        val flCol = packColor(fl.floodlightR, fl.floodlightG, fl.floodlightB, 0.92f)
-        pushBillboardQuad(-440f, 114f, -262f, 32f, 11f, flCol)
-        pushBillboardQuad(440f, 114f, -262f, 32f, 11f, flCol)
-        pushBillboardQuad(-555f, 108f, 95f, 24f, 10f, flCol)
-        pushBillboardQuad(555f, 108f, 95f, 24f, 10f, flCol)
+        if (fl.floodlightGlareEnabled) {
+            val flCol = packColor(fl.floodlightR, fl.floodlightG, fl.floodlightB, 0.92f)
+            pushBillboardQuad(-440f, 114f, -262f, 32f, 11f, flCol)
+            pushBillboardQuad(440f, 114f, -262f, 32f, 11f, flCol)
+            pushBillboardQuad(-555f, 108f, 95f, 24f, 10f, flCol)
+            pushBillboardQuad(555f, 108f, 95f, 24f, 10f, flCol)
+        }
 
         // 2. Glowing Ramp Launch Lips
-        val lipCol = packColor(1.0f, 0.84f, 0.25f, 0.42f)
+        val lipCol = packColor(1.0f, 0.84f, 0.25f, if (fl.isDaytime) 0.22f else 0.42f)
         for (r in track.ramps) {
             val fx = cos(r.launchAngleRad.toDouble()).toFloat()
             val fy = sin(r.launchAngleRad.toDouble()).toFloat()
@@ -674,9 +689,10 @@ class RaceRenderer3D(
             val fz = -sin(t.headingRad.toDouble()).toFloat()
             val frontFaceDot = (camX - tx) * fx + (camZ - tz) * fz
 
-            // Twin headlamp bulbs (only when nose faces toward camera, so they never bleed through hood/cab)
-            if (frontFaceDot > 0f) {
-                for (side in floatArrayOf(-1f, 1f)) {
+            // Twin headlamp bulbs (nighttime only, and only when nose faces toward camera)
+            if (fl.headlightsEnabled && frontFaceDot > 0f) {
+                for (sIdx in SIDE_SIGNS.indices) {
+                    val side = SIDE_SIGNS[sIdx]
                     scratchProj.set(
                         StadiumMeshBuilder3D.TRUCK_HEADLIGHT_X,
                         StadiumMeshBuilder3D.TRUCK_HEADLIGHT_Y,
@@ -692,7 +708,8 @@ class RaceRenderer3D(
                 val tailCol = packColor(1.0f, 0.16f, 0.16f, if (braking) 0.64f else 0.28f)
                 val tailW = if (braking) 2.4f else 1.7f
                 val tailH = if (braking) 1.9f else 1.4f
-                for (side in floatArrayOf(-1f, 1f)) {
+                for (sIdx in SIDE_SIGNS.indices) {
+                    val side = SIDE_SIGNS[sIdx]
                     scratchProj.set(
                         StadiumMeshBuilder3D.TRUCK_TAILLIGHT_X,
                         StadiumMeshBuilder3D.TRUCK_TAILLIGHT_Y,
@@ -1028,8 +1045,9 @@ class RaceRenderer3D(
 
     companion object {
         private const val MAX_BATCH_QUADS = 620
+        private val SIDE_SIGNS = floatArrayOf(-1f, 1f)
 
-        // Evaluates dual floodlight diffuse + 4 dynamic truck headlights per vertex (~150x faster than per-pixel!)
+        // Evaluates daylight sun / dual night floodlights + optional 4 dynamic truck headlights per vertex
         private const val TERRAIN_VERT = """
 attribute vec3 a_position;
 attribute vec3 a_normal;
@@ -1039,6 +1057,9 @@ attribute vec4 a_color;
 uniform mat4 u_projView;
 uniform vec3 u_camPos;
 uniform vec3 u_floodColor;
+uniform vec3 u_ambientColor;
+uniform float u_dayFactor;
+uniform float u_headlightStrength;
 uniform vec3 u_lightPos[4];
 uniform vec3 u_lightDir[4];
 
@@ -1047,28 +1068,35 @@ varying vec3 v_light;
 varying vec3 v_specColor;
 varying float v_texMask;
 varying float v_grain;
+varying float v_dayFactor;
 
 void main() {
     vec3 N = normalize(a_normal);
     vec3 L1 = normalize(vec3(-0.46, 0.78, -0.42));
     vec3 L2 = normalize(vec3(0.46, 0.76, -0.44));
-    float diffuse = max(dot(N, L1), 0.0) * 0.62 + max(dot(N, L2), 0.0) * 0.52;
+    vec3 Lsun = normalize(vec3(-0.32, 0.88, 0.34));
+    float nightDiffuse = max(dot(N, L1), 0.0) * 0.62 + max(dot(N, L2), 0.0) * 0.52;
+    float dayDiffuse = max(dot(N, Lsun), 0.0) * 0.78 + max(dot(N, L2), 0.0) * 0.16;
+    float diffuse = mix(nightDiffuse, dayDiffuse, u_dayFactor);
 
-    vec3 nightAmbient = vec3(0.26, 0.30, 0.42) * (0.65 + 0.35 * N.y);
-    vec3 totalLight = (nightAmbient + u_floodColor * diffuse * 0.96) * a_color.b;
+    vec3 ambient = u_ambientColor * (0.65 + 0.35 * N.y);
+    float keyScale = mix(0.96, 0.90, u_dayFactor);
+    vec3 totalLight = (ambient + u_floodColor * diffuse * keyScale) * a_color.b;
 
-    // 4 Dynamic 3D truck headlight cones evaluated cleanly at each terrain vertex
+    // 4 Dynamic 3D truck headlight cones evaluated cleanly at each terrain vertex (nighttime only)
     vec3 headLight = vec3(0.0);
-    for (int i = 0; i < 4; i++) {
-        vec3 toVert = a_position - u_lightPos[i];
-        float d2 = dot(toVert, toVert);
-        if (d2 < 18225.0) {
-            float invD = inversesqrt(max(d2, 1.0));
-            vec3 dir = toVert * invD;
-            float cone = dot(dir, normalize(u_lightDir[i]));
-            float spot = smoothstep(0.66, 0.93, cone);
-            float atten = 1.0 - smoothstep(14.0, 135.0, d2 * invD);
-            headLight += vec3(1.0, 0.93, 0.72) * (spot * atten * 0.38);
+    if (u_headlightStrength > 0.001) {
+        for (int i = 0; i < 4; i++) {
+            vec3 toVert = a_position - u_lightPos[i];
+            float d2 = dot(toVert, toVert);
+            if (d2 < 18225.0) {
+                float invD = inversesqrt(max(d2, 1.0));
+                vec3 dir = toVert * invD;
+                float cone = dot(dir, normalize(u_lightDir[i]));
+                float spot = smoothstep(0.66, 0.93, cone);
+                float atten = 1.0 - smoothstep(14.0, 135.0, d2 * invD);
+                headLight += vec3(1.0, 0.93, 0.72) * (spot * atten * 0.38 * u_headlightStrength);
+            }
         }
     }
     v_light = totalLight + headLight;
@@ -1077,9 +1105,9 @@ void main() {
     float wetness = a_color.r;
     if (wetness > 0.25) {
         vec3 V = normalize(u_camPos - a_position);
-        vec3 H1 = normalize(L1 + V);
+        vec3 H1 = normalize(mix(L1, Lsun, u_dayFactor) + V);
         vec3 H2 = normalize(L2 + V);
-        float s = pow(max(dot(N, H1), 0.0), 18.0) + pow(max(dot(N, H2), 0.0), 18.0);
+        float s = pow(max(dot(N, H1), 0.0), 18.0) + pow(max(dot(N, H2), 0.0), 18.0) * mix(1.0, 0.35, u_dayFactor);
         v_specColor = u_floodColor * (s * wetness * 0.38);
     } else {
         v_specColor = vec3(0.0);
@@ -1088,6 +1116,7 @@ void main() {
     v_texCoord = a_texCoord0;
     v_texMask = a_color.g;
     v_grain = sin(a_position.x * 0.28) * cos(a_position.z * 0.28);
+    v_dayFactor = u_dayFactor;
     gl_Position = u_projView * vec4(a_position, 1.0);
 }
 """
@@ -1103,11 +1132,14 @@ varying vec3 v_light;
 varying vec3 v_specColor;
 varying float v_texMask;
 varying float v_grain;
+varying float v_dayFactor;
 
 uniform sampler2D u_texture;
 
 void main() {
-    vec3 darkEarth = vec3(0.24, 0.135, 0.088) + vec3(0.018, 0.011, 0.008) * v_grain;
+    vec3 nightEarth = vec3(0.24, 0.135, 0.088);
+    vec3 dayEarth = vec3(0.40, 0.255, 0.165);
+    vec3 darkEarth = mix(nightEarth, dayEarth, v_dayFactor) + vec3(0.018, 0.011, 0.008) * v_grain;
     vec4 tex = texture2D(u_texture, v_texCoord);
     vec3 albedo = mix(darkEarth, tex.rgb, tex.a * v_texMask);
     vec3 lit = albedo * v_light + v_specColor;
@@ -1124,6 +1156,8 @@ uniform mat4 u_mvp;
 uniform mat4 u_model;
 uniform vec3 u_camPos;
 uniform vec3 u_floodColor;
+uniform vec3 u_ambientColor;
+uniform float u_dayFactor;
 uniform vec4 u_tint;
 uniform float u_emissive;
 
@@ -1140,11 +1174,15 @@ void main() {
     float d2 = max(dot(N, L2), 0.0);
 
     vec3 base = a_color.rgb * u_tint.rgb;
-    vec3 ambient = mix(vec3(0.20, 0.24, 0.36), vec3(0.40, 0.43, 0.50), N.y * 0.5 + 0.5);
-    vec3 lit = base * (ambient + u_floodColor * (d1 * 0.68 + d2 * 0.45));
+    vec3 nightAmbient = mix(vec3(0.20, 0.24, 0.36), vec3(0.40, 0.43, 0.50), N.y * 0.5 + 0.5);
+    vec3 dayAmbient = mix(u_ambientColor * 0.90, u_ambientColor * 1.24, N.y * 0.5 + 0.5);
+    vec3 ambient = mix(nightAmbient, dayAmbient, u_dayFactor);
+    float diffScale = mix(1.0, 0.72, u_dayFactor);
+    vec3 lit = base * (ambient + u_floodColor * (d1 * 0.68 + d2 * 0.45) * diffScale);
 
     float rim = pow(clamp(1.0 - dot(N, V), 0.0, 1.0), 2.5);
-    v_litColor = lit + u_floodColor * rim * 0.24 + base * u_emissive;
+    float rimScale = mix(0.24, 0.12, u_dayFactor);
+    v_litColor = lit + u_floodColor * rim * rimScale + base * u_emissive;
     gl_Position = u_mvp * vec4(a_position, 1.0);
 }
 """
@@ -1168,6 +1206,8 @@ attribute vec2 a_texCoord0;
 
 uniform mat4 u_projView;
 uniform vec3 u_floodColor;
+uniform vec3 u_ambientColor;
+uniform float u_dayFactor;
 uniform float u_brightness;
 
 varying vec2 v_texCoord;
@@ -1178,8 +1218,10 @@ void main() {
     vec3 L1 = normalize(vec3(-0.35, 0.85, 0.40));
     vec3 L2 = normalize(vec3(0.35, 0.85, 0.40));
     float diff = max(dot(N, L1), 0.0) * 0.55 + max(dot(N, L2), 0.0) * 0.55;
-    float heightShade = clamp(1.05 - (a_position.y / 210.0), 0.55, 1.05);
-    v_shade = (vec3(0.36, 0.40, 0.52) + u_floodColor * diff * 0.72) * heightShade * u_brightness;
+    float minHeightShade = mix(0.55, 0.92, u_dayFactor);
+    float heightShade = clamp(1.05 - (a_position.y / 210.0), minHeightShade, 1.05);
+    vec3 wallAmbient = mix(vec3(0.36, 0.40, 0.52), u_ambientColor * 1.40, u_dayFactor);
+    v_shade = (wallAmbient + u_floodColor * diff * mix(0.72, 0.60, u_dayFactor)) * heightShade * u_brightness;
     v_texCoord = a_texCoord0;
     gl_Position = u_projView * vec4(a_position, 1.0);
 }

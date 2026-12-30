@@ -6,14 +6,22 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Pure-Kotlin per-track Super-16 night-stadium lighting, bloom, and color-grading profile.
- * Keeps all visual tuning deterministic and JVM-testable without libGDX dependencies.
+ * Pure-Kotlin per-track Super-16 daytime and floodlit night-stadium lighting, bloom, and
+ * color-grading profile. Keeps all visual tuning deterministic and JVM-testable without
+ * libGDX or Android dependencies.
  */
 data class StadiumMood(
     val id: String,
+    val isDaytime: Boolean,
     val floodlightR: Float,
     val floodlightG: Float,
     val floodlightB: Float,
+    val ambientR: Float,
+    val ambientG: Float,
+    val ambientB: Float,
+    val skyClearR: Float,
+    val skyClearG: Float,
+    val skyClearB: Float,
     val shadowTintR: Float,
     val shadowTintG: Float,
     val shadowTintB: Float,
@@ -26,12 +34,77 @@ data class StadiumMood(
     val volumetricStrength: Float,
     val vignetteStrength: Float,
 ) {
+    /** Truck headlights (terrain cones, 2D beam quads, and headlamp bulb glows) only render at night. */
+    val headlightsEnabled: Boolean
+        get() = !isDaytime
+
+    /** Stadium tower floodlight glare/cones are active at night and disabled in daytime arenas. */
+    val floodlightGlareEnabled: Boolean
+        get() = !isDaytime
+
     companion object {
+        val SUNLIT_CLAY_DAY = StadiumMood(
+            id = "SUNLIT_CLAY_DAY",
+            isDaytime = true,
+            floodlightR = 1.04f,
+            floodlightG = 1.00f,
+            floodlightB = 0.90f,
+            ambientR = 0.64f,
+            ambientG = 0.70f,
+            ambientB = 0.78f,
+            skyClearR = 0.290f,
+            skyClearG = 0.612f,
+            skyClearB = 0.902f,
+            shadowTintR = 0.94f,
+            shadowTintG = 0.97f,
+            shadowTintB = 1.04f,
+            highlightTintR = 1.04f,
+            highlightTintG = 1.02f,
+            highlightTintB = 0.97f,
+            saturation = 1.12f,
+            contrast = 1.05f,
+            bloomStrength = 0.22f,
+            volumetricStrength = 0.0f,
+            vignetteStrength = 0.10f,
+        )
+
+        val GOLDEN_AFTERNOON_DAY = StadiumMood(
+            id = "GOLDEN_AFTERNOON_DAY",
+            isDaytime = true,
+            floodlightR = 1.06f,
+            floodlightG = 0.95f,
+            floodlightB = 0.78f,
+            ambientR = 0.62f,
+            ambientG = 0.61f,
+            ambientB = 0.64f,
+            skyClearR = 0.361f,
+            skyClearG = 0.620f,
+            skyClearB = 0.839f,
+            shadowTintR = 0.95f,
+            shadowTintG = 0.95f,
+            shadowTintB = 1.02f,
+            highlightTintR = 1.06f,
+            highlightTintG = 1.01f,
+            highlightTintB = 0.92f,
+            saturation = 1.14f,
+            contrast = 1.06f,
+            bloomStrength = 0.26f,
+            volumetricStrength = 0.0f,
+            vignetteStrength = 0.12f,
+        )
+
         val CLASSIC_CLAY_NIGHT = StadiumMood(
             id = "CLASSIC_CLAY_NIGHT",
+            isDaytime = false,
             floodlightR = 1.00f,
             floodlightG = 0.89f,
             floodlightB = 0.68f,
+            ambientR = 0.26f,
+            ambientG = 0.30f,
+            ambientB = 0.42f,
+            skyClearR = 0.043f,
+            skyClearG = 0.063f,
+            skyClearB = 0.125f,
             shadowTintR = 0.88f,
             shadowTintG = 0.92f,
             shadowTintB = 1.07f,
@@ -47,9 +120,16 @@ data class StadiumMood(
 
         val COOL_MUD_STORM = StadiumMood(
             id = "COOL_MUD_STORM",
+            isDaytime = false,
             floodlightR = 0.84f,
             floodlightG = 0.93f,
             floodlightB = 1.00f,
+            ambientR = 0.26f,
+            ambientG = 0.30f,
+            ambientB = 0.42f,
+            skyClearR = 0.043f,
+            skyClearG = 0.063f,
+            skyClearB = 0.125f,
             shadowTintR = 0.84f,
             shadowTintG = 0.93f,
             shadowTintB = 1.10f,
@@ -65,9 +145,16 @@ data class StadiumMood(
 
         val AMBER_DUSK_ARENA = StadiumMood(
             id = "AMBER_DUSK_ARENA",
+            isDaytime = false,
             floodlightR = 1.00f,
             floodlightG = 0.82f,
             floodlightB = 0.56f,
+            ambientR = 0.26f,
+            ambientG = 0.30f,
+            ambientB = 0.42f,
+            skyClearR = 0.043f,
+            skyClearG = 0.063f,
+            skyClearB = 0.125f,
             shadowTintR = 0.91f,
             shadowTintG = 0.90f,
             shadowTintB = 1.04f,
@@ -83,9 +170,16 @@ data class StadiumMood(
 
         val THUNDER_FINALS = StadiumMood(
             id = "THUNDER_FINALS",
+            isDaytime = false,
             floodlightR = 0.96f,
             floodlightG = 0.94f,
             floodlightB = 1.00f,
+            ambientR = 0.26f,
+            ambientG = 0.30f,
+            ambientB = 0.42f,
+            skyClearR = 0.043f,
+            skyClearG = 0.063f,
+            skyClearB = 0.125f,
             shadowTintR = 0.86f,
             shadowTintG = 0.91f,
             shadowTintB = 1.09f,
@@ -100,13 +194,25 @@ data class StadiumMood(
         )
 
         fun forTrack(trackIndex: Int, reversed: Boolean): StadiumMood {
-            val base = when (Math.floorMod(trackIndex, 4)) {
-                0 -> CLASSIC_CLAY_NIGHT
-                1 -> COOL_MUD_STORM
-                2 -> AMBER_DUSK_ARENA
+            val base = when (Math.floorMod(trackIndex, Tuning.TRACK_COUNT)) {
+                0, 4 -> SUNLIT_CLAY_DAY
+                1 -> CLASSIC_CLAY_NIGHT
+                2, 6 -> GOLDEN_AFTERNOON_DAY
+                3 -> COOL_MUD_STORM
+                5 -> AMBER_DUSK_ARENA
                 else -> THUNDER_FINALS
             }
             if (!reversed) return base
+            if (base.isDaytime) {
+                // Loop 2 (Reverse Championship) keeps crisp daylight with subtle contrast/vignette boost
+                return base.copy(
+                    id = "${base.id}_REV",
+                    contrast = (base.contrast + 0.02f).coerceAtMost(1.14f),
+                    bloomStrength = (base.bloomStrength + 0.03f).coerceAtMost(0.35f),
+                    volumetricStrength = 0.0f,
+                    vignetteStrength = (base.vignetteStrength + 0.02f).coerceAtMost(0.18f),
+                )
+            }
             // Loop 2 (Reverse Championship Finals) deepens the night-stadium intensity slightly
             return base.copy(
                 id = "${base.id}_REV",

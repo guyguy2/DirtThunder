@@ -272,7 +272,14 @@ class DirtThunderGdxGame(
             shakeOffY = cos((shakeTime * 110f).toDouble()).toFloat() * mag
         }
 
-        Gdx.gl.glClearColor(GameUiPalette.BG_CANVAS.r, GameUiPalette.BG_CANVAS.g, GameUiPalette.BG_CANVAS.b, 1f)
+        val showArena = phase != GamePhase.INTRO || splash.isRevealingUnderlying
+        if (showArena) {
+            ensureActiveTrackRendered()
+            val activeMood = if (raceRenderer3D.isReady) raceRenderer3D.currentMood else raceRenderer.currentMood
+            Gdx.gl.glClearColor(activeMood.skyClearR, activeMood.skyClearG, activeMood.skyClearB, 1f)
+        } else {
+            Gdx.gl.glClearColor(GameUiPalette.BG_CANVAS.r, GameUiPalette.BG_CANVAS.g, GameUiPalette.BG_CANVAS.b, 1f)
+        }
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
 
         val baseCamX = Tuning.WORLD_W * 0.5f
@@ -285,13 +292,12 @@ class DirtThunderGdxGame(
         val backW = Gdx.graphics.backBufferWidth.coerceAtLeast(1)
         val backH = Gdx.graphics.backBufferHeight.coerceAtLeast(1)
 
-        val showArena = phase != GamePhase.INTRO || splash.isRevealingUnderlying
         if (showArena) {
             if (raceRenderer3D.isReady) {
                 postFx.ensureFbos(backW, backH)
                 raceRenderer3D.updateCamera(backW, backH, shakeOffX, shakeOffY)
                 if (postFx.isReady) {
-                    postFx.beginScene()
+                    postFx.beginScene(raceRenderer3D.currentMood)
                     raceRenderer3D.renderScene3D(engine, save.settings.reducedMotion)
                     postFx.endScene()
 

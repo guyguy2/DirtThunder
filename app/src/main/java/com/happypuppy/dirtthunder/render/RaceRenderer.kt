@@ -124,16 +124,37 @@ class RaceRenderer(
         val track = engine.track
         ensureTrackTexture(track)
 
-        // PASS 1: Cover-scaled night stadium backdrop + baked 960x540 track surface (with infield dressing)
+        // PASS 1: Cover-scaled stadium backdrop + daytime sky/sun lift (if daytime) + baked 960x540 track surface
+        val mood = currentMood
         batch.begin()
-        batch.setColor(0.92f, 0.92f, 0.96f, 1f)
+        if (mood.isDaytime) {
+            batch.setColor(1.0f, 0.99f, 0.95f, 1f)
+        } else {
+            batch.setColor(0.92f, 0.92f, 0.96f, 1f)
+        }
         val bg = sprites.bgNightStadium
         val scale = max(viewW / bg.width.toFloat(), viewH / bg.height.toFloat())
         val drawW = bg.width * scale
         val drawH = bg.height * scale
         batch.draw(bg, leftX + (viewW - drawW) * 0.5f, bottomY + (viewH - drawH) * 0.5f, drawW, drawH)
 
-        batch.setColor(1f, 1f, 1f, 1f)
+        if (mood.isDaytime) {
+            batch.end()
+            // Lift dark stadium surround into bright daylight before drawing crisp red-clay track
+            GameUiPrimitives.enableAlphaBlend()
+            shapes.begin(ShapeRenderer.ShapeType.Filled)
+            scratchColor.set(mood.skyClearR, mood.skyClearG, mood.skyClearB, 0.28f)
+            shapes.color = scratchColor
+            shapes.rect(leftX, bottomY, viewW, viewH)
+            scratchColor.set(mood.floodlightR, mood.floodlightG, mood.floodlightB, 0.12f)
+            shapes.color = scratchColor
+            shapes.rect(leftX, bottomY, viewW, viewH * 0.72f)
+            shapes.end()
+            batch.begin()
+            batch.setColor(1.0f, 0.99f, 0.96f, 1f)
+        } else {
+            batch.setColor(1f, 1f, 1f, 1f)
+        }
         bakedTrackTex?.let { tex ->
             batch.draw(tex, 0f, 0f, Tuning.WORLD_W, Tuning.WORLD_H)
         }
@@ -176,12 +197,14 @@ class RaceRenderer(
         shapes.circle(pt.x, pt.y, 18f, 18)
         shapes.end()
 
-        // Soft additive headlight beams projecting onto the floodlit clay ahead of each truck
-        enableAdditiveBlend()
-        shapes.begin(ShapeRenderer.ShapeType.Filled)
-        drawTruckHeadlightBeams(shapes, engine, emissivePass = false)
-        shapes.end()
-        GameUiPrimitives.enableAlphaBlend()
+        // Soft additive headlight beams projecting onto the floodlit clay ahead of each truck (nighttime only)
+        if (mood.headlightsEnabled) {
+            enableAdditiveBlend()
+            shapes.begin(ShapeRenderer.ShapeType.Filled)
+            drawTruckHeadlightBeams(shapes, engine, emissivePass = false)
+            shapes.end()
+            GameUiPrimitives.enableAlphaBlend()
+        }
 
         // PASS 3: Cosmetic infield spare tires + gameplay Tire stacks + active Pickups + Truck ground shadows
         batch.begin()
@@ -328,9 +351,9 @@ class RaceRenderer(
 
         if (!reducedMotion) {
             drawCrowdFlashes(shapes, emissivePass = false)
-            if (!usingPostFx) {
-                // Direct-render fallback floodlight cones if Post-FX shader is unavailable
-                scratchColor.set(currentMood.floodlightR, currentMood.floodlightG, currentMood.floodlightB, 0.055f)
+            if (!usingPostFx && mood.floodlightGlareEnabled) {
+                // Direct-render fallback floodlight cones if Post-FX shader is unavailable (nighttime only)
+                scratchColor.set(mood.floodlightR, mood.floodlightG, mood.floodlightB, 0.055f)
                 shapes.color = scratchColor
                 shapes.triangle(0f, Tuning.WORLD_H, 220f, 340f, 310f, 430f)
                 shapes.triangle(Tuning.WORLD_W, Tuning.WORLD_H, 740f, 340f, 650f, 430f)
@@ -359,18 +382,21 @@ class RaceRenderer(
         enableAdditiveBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
 
-        // 1. Corner stadium floodlight tower lamp cores
+        // 1. Corner stadium floodlight tower lamp cores (nighttime only)
         val fl = currentMood
-        scratchColor.set(fl.floodlightR, fl.floodlightG, fl.floodlightB, 0.48f)
-        shapes.color = scratchColor
-        val topY = bottomY + viewH
-        val rightX = leftX + viewW
-        shapes.circle(leftX + 18f, topY - 18f, 34f, 16)
-        shapes.circle(rightX - 18f, topY - 18f, 34f, 16)
-        shapes.circle(leftX + 18f, bottomY + 18f, 28f, 14)
-        shapes.circle(rightX - 18f, bottomY + 18f, 28f, 14)
+        if (fl.floodlightGlareEnabled) {
+            scratchColor.set(fl.floodlightR, fl.floodlightG, fl.floodlightB, 0.48f)
+            shapes.color = scratchColor
+            val topY = bottomY + viewH
+            val rightX = leftX + viewW
+            shapes.circle(leftX + 18f, topY - 18f, 34f, 16)
+            shapes.circle(rightX - 18f, topY - 18f, 34f, 16)
+            shapes.circle(leftX + 18f, bottomY + 18f, 28f, 14)
+            shapes.circle(rightX - 18f, bottomY + 18f, 28f, 14)
+        }
 
-        // 2. Subtle warm launch-lip glow strips on jump ramps so jumps read crisply at night
+        // 2. Subtle warm launch-lip glow strips on jump ramps
+        val lipAlpha = if (fl.isDaytime) 0.18f else 0.34f
         for (r in track.ramps) {
             val fx = cos(r.launchAngleRad.toDouble()).toFloat()
             val fy = sin(r.launchAngleRad.toDouble()).toFloat()
@@ -379,7 +405,7 @@ class RaceRenderer(
             val lipX = r.x + fx * (r.halfLen * 0.85f)
             val lipY = r.y + fy * (r.halfLen * 0.85f)
             val hw = r.halfWidth * 0.82f
-            scratchColor.set(1.0f, 0.82f, 0.25f, 0.34f)
+            scratchColor.set(1.0f, 0.82f, 0.25f, lipAlpha)
             shapes.color = scratchColor
             shapes.rectLine(lipX - rx * hw, lipY - ry * hw, lipX + rx * hw, lipY + ry * hw, 5f)
         }
@@ -398,8 +424,10 @@ class RaceRenderer(
             shapes.circle(p.x, p.y, 14f + haloPulse * 4f, 14)
         }
 
-        // 4. Truck headlight cones, bright headlamp bulbs, brake tail lights, and nitro exhaust plumes
-        drawTruckHeadlightBeams(shapes, engine, emissivePass = true)
+        // 4. Truck headlight cones & bright headlamp bulbs (nighttime only), brake tail lights, and nitro plumes
+        if (fl.headlightsEnabled) {
+            drawTruckHeadlightBeams(shapes, engine, emissivePass = true)
+        }
         drawTruckTailLights(shapes, engine, emissivePass = true)
 
         for (t in engine.trucks) {
@@ -442,6 +470,7 @@ class RaceRenderer(
     }
 
     private fun drawTruckHeadlightBeams(shapes: ShapeRenderer, engine: RaceEngine, emissivePass: Boolean) {
+        if (!currentMood.headlightsEnabled) return
         for (t in engine.trucks) {
             val fx = cos(t.headingRad.toDouble()).toFloat()
             val fy = sin(t.headingRad.toDouble()).toFloat()

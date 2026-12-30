@@ -141,10 +141,10 @@ class StadiumPostFx(
         isSoftwareGl = false
     }
 
-    fun beginScene() {
+    fun beginScene(mood: StadiumMood = StadiumMood.CLASSIC_CLAY_NIGHT) {
         val fbo = sceneFbo ?: return
         fbo.begin()
-        Gdx.gl.glClearColor(GameUiPalette.BG_CANVAS.r, GameUiPalette.BG_CANVAS.g, GameUiPalette.BG_CANVAS.b, 1f)
+        Gdx.gl.glClearColor(mood.skyClearR, mood.skyClearG, mood.skyClearB, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
     }
 
@@ -335,16 +335,19 @@ void main() {
     vec3 base = texture2D(u_texture, uv).rgb;
     vec3 bloom = texture2D(u_bloom, uv).rgb;
 
-    // 1. Fast polynomial volumetric floodlight shafts from the 2 visible north light towers
-    float vol = fastBeam(uv, vec2(0.14, 1.02), vec2(0.55, -0.835), u_aspect)
-              + fastBeam(uv, vec2(0.86, 1.02), vec2(-0.55, -0.835), u_aspect);
-    vec3 col = base + u_floodColor * (vol * u_volStrength * 0.85);
+    // 1. Fast polynomial volumetric floodlight shafts from the 2 visible north light towers (nighttime only)
+    vec3 col = base;
+    if (u_volStrength > 0.001) {
+        float vol = fastBeam(uv, vec2(0.14, 1.02), vec2(0.55, -0.835), u_aspect)
+                  + fastBeam(uv, vec2(0.86, 1.02), vec2(-0.55, -0.835), u_aspect);
+        col += u_floodColor * (vol * u_volStrength * 0.85);
+    }
 
     // 2. Additive selective emissive bloom with soft shoulder compression
     col += bloom * (u_bloomStrength + u_nitroKick * 0.24);
     col -= max(col - vec3(0.88), vec3(0.0)) * 0.20;
 
-    // 3. Super-16 Night-Stadium Color Grading
+    // 3. Super-16 Day/Night Stadium Color Grading
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
     col *= mix(u_shadowTint, u_highlightTint, clamp((luma - 0.14) * 1.5, 0.0, 1.0));
     col = mix(vec3(luma), col, u_saturation);
