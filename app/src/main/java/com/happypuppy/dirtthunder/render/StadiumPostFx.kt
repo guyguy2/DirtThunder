@@ -8,7 +8,6 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.glutils.FrameBuffer
 import com.badlogic.gdx.graphics.glutils.ShaderProgram
 import com.badlogic.gdx.math.Matrix4
-import com.badlogic.gdx.utils.GdxRuntimeException
 
 /**
  * Optimized Super-16 Arcade Glow post-processing pipeline for the 3D Dirt Thunder arena:
@@ -20,7 +19,11 @@ import com.badlogic.gdx.utils.GdxRuntimeException
  * HUD, floating popups, and Option A overlays render AFTER this pass so text and controls stay razor-sharp.
  * Falls back cleanly to direct rendering if any GL driver rejects FBOs or shaders.
  */
-class StadiumPostFx {
+class StadiumPostFx(
+    private val fboFactory: (Pixmap.Format, Int, Int, Boolean) -> FrameBuffer = { format, width, height, hasDepth ->
+        FrameBuffer(format, width, height, hasDepth)
+    },
+) {
 
     private var sceneFbo: FrameBuffer? = null
     private var emissiveFbo: FrameBuffer? = null
@@ -92,27 +95,50 @@ class StadiumPostFx {
 
         disposeFbos()
         try {
-            sceneFbo = FrameBuffer(Pixmap.Format.RGBA8888, targetW, targetH, true).apply {
+            sceneFbo = fboFactory(Pixmap.Format.RGBA8888, targetW, targetH, true).apply {
                 colorBufferTexture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
                 colorBufferTexture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.ClampToEdge)
             }
             val bloomW = (targetW / 4).coerceAtLeast(32)
             val bloomH = (targetH / 4).coerceAtLeast(32)
-            emissiveFbo = FrameBuffer(Pixmap.Format.RGBA8888, bloomW, bloomH, false).apply {
+            emissiveFbo = fboFactory(Pixmap.Format.RGBA8888, bloomW, bloomH, false).apply {
                 colorBufferTexture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
                 colorBufferTexture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.ClampToEdge)
             }
-            blurFbo = FrameBuffer(Pixmap.Format.RGBA8888, bloomW, bloomH, false).apply {
+            blurFbo = fboFactory(Pixmap.Format.RGBA8888, bloomW, bloomH, false).apply {
                 colorBufferTexture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
                 colorBufferTexture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.ClampToEdge)
             }
             fboWidth = targetW
             fboHeight = targetH
-        } catch (e: GdxRuntimeException) {
-            Gdx.app?.error("StadiumPostFx", "FBO allocation failed, using direct render fallback", e)
+        } catch (t: Throwable) {
+            Gdx.app?.error("StadiumPostFx", "FBO allocation failed, using direct render fallback", t)
             disposeFbos()
             initFailed = true
         }
+    }
+
+    /**
+     * Releases live FBOs on Android pause so libGDX's GLFrameBuffer.invalidateAllFrameBuffers()
+     * never attempts to rebuild them on EGL context loss.
+     */
+    fun releaseFbos() {
+        disposeFbos()
+    }
+
+    /**
+     * Recreates post-FX FBOs lazily on resume/render when shaders are ready and hardware GL is active.
+     */
+    fun ensureFbos(screenWidth: Int, screenHeight: Int) {
+        if (shadersReady && !initFailed && !isSoftwareGl && sceneFbo == null) {
+            resize(screenWidth, screenHeight)
+        }
+    }
+
+    internal fun markShadersReadyForTest() {
+        shadersReady = true
+        initFailed = false
+        isSoftwareGl = false
     }
 
     fun beginScene() {

@@ -75,4 +75,69 @@ class TrackCatalogTest {
             assertEquals(heat >= Tuning.TRACK_COUNT, track.reversed)
         }
     }
+
+    @Test
+    fun track3AndTrack8ShortcutsCompleteValidLapsForwardAndReverse() {
+        val shortcutTracks = listOf(2, 7) // Track 3 (FORKED GULCH) and Track 8 (APEX DOME)
+        for (trackIdx in shortcutTracks) {
+            for (reversed in listOf(false, true)) {
+                val engine = RaceEngine()
+                engine.startQuickRace(trackIdx, reversed)
+                while (engine.isCountdownActive) engine.stepFixed()
+
+                val track = engine.track
+                val sc = track.definition.shortcuts.first()
+                val scPts = if (reversed) sc.points.reversed() else sc.points
+
+                fun nearestWp(pt: Vec2f): Int {
+                    var bestIdx = 0
+                    var bestD2 = Float.MAX_VALUE
+                    for (i in track.waypoints.indices) {
+                        val wp = track.waypoints[i]
+                        val dx = wp.x - pt.x
+                        val dy = wp.y - pt.y
+                        val d2 = dx * dx + dy * dy
+                        if (d2 < bestD2) {
+                            bestD2 = d2
+                            bestIdx = i
+                        }
+                    }
+                    return bestIdx
+                }
+
+                val entryWp = nearestWp(scPts.first())
+                val exitWp = nearestWp(scPts.last())
+                assertTrue("${track.displayName} shortcut entryWp=$entryWp should precede exitWp=$exitWp", entryWp < exitWp)
+
+                val path = ArrayList<Vec2f>()
+                for (i in 1..entryWp) path.add(track.waypoints[i])
+                for (i in 0 until scPts.size - 1) {
+                    val a = scPts[i]
+                    val b = scPts[i + 1]
+                    for (s in 0..4) {
+                        val f = s / 4f
+                        path.add(Vec2f(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f))
+                    }
+                }
+                for (i in exitWp until track.waypoints.size) path.add(track.waypoints[i])
+                path.add(track.waypoints[0])
+
+                val t = engine.playerTruck
+                for (pt in path) {
+                    t.x = pt.x
+                    t.y = pt.y
+                    t.vx = 0f
+                    t.vy = 0f
+                    engine.playerBrakeHeld = true
+                    engine.stepFixed()
+                }
+
+                assertEquals(
+                    "Driving ${track.displayName} shortcut must count a valid lap (nextCp=${t.nextCheckpointIdx}, passed=${t.checkpointsPassedInLap})",
+                    2,
+                    t.lap,
+                )
+            }
+        }
+    }
 }

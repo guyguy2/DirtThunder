@@ -82,4 +82,86 @@ class TerrainHeightfieldTest {
             assertTrue("Baked height ($baked) drifted from exact ($exact)", kotlin.math.abs(exact - baked) < 4.5f)
         }
     }
+
+    @Test
+    fun modelShaderClampsPowBaseToAvoidMobileGpuNaN() {
+        val cwd = java.io.File(System.getProperty("user.dir") ?: ".")
+        val direct = java.io.File(cwd, "src/main/java/com/happypuppy/dirtthunder/render/RaceRenderer3D.kt")
+        val underApp = java.io.File(cwd, "app/src/main/java/com/happypuppy/dirtthunder/render/RaceRenderer3D.kt")
+        val file = if (direct.exists()) direct else underApp
+        assertTrue("Missing RaceRenderer3D.kt", file.exists())
+        val text = file.readText()
+        org.junit.Assert.assertFalse(
+            "MODEL_VERT must not use unclamped pow(1.0 - max(dot(...))) which can yield NaN on mobile GPUs",
+            text.contains("pow(1.0 - max(dot("),
+        )
+        assertTrue(
+            "MODEL_VERT must clamp rim pow base to [0.0, 1.0]",
+            text.contains("pow(clamp(1.0 - dot(N, V), 0.0, 1.0), 2.5)"),
+        )
+    }
+
+    @Test
+    fun bakedGroundPitchAndRollMatchAnalyticalSampler() {
+        val track = TrackCatalog.getTrack(0, reversed = false)
+        val grid = TerrainHeightfield.bakeHeightGrid(track)
+
+        for (i in track.waypoints.indices step 3) {
+            val wp = track.waypoints[i]
+            val tan = track.waypointTangents[i]
+            val heading = kotlin.math.atan2(tan.y.toDouble(), tan.x.toDouble()).toFloat()
+            val exactPitch = TerrainHeightfield.sampleGroundPitchDeg(track, wp.x, wp.y, heading)
+            val bakedPitch = TerrainHeightfield.sampleBakedGroundPitchDeg(grid, wp.x, wp.y, heading)
+            val exactRoll = TerrainHeightfield.sampleGroundRollDeg(track, wp.x, wp.y, heading)
+            val bakedRoll = TerrainHeightfield.sampleBakedGroundRollDeg(grid, wp.x, wp.y, heading)
+
+            assertTrue(
+                "Baked pitch ($bakedPitch) drifted from analytical ($exactPitch) at wp[$i]",
+                kotlin.math.abs(exactPitch - bakedPitch) < 6.0f,
+            )
+            assertTrue(
+                "Baked roll ($bakedRoll) drifted from analytical ($exactRoll) at wp[$i]",
+                kotlin.math.abs(exactRoll - bakedRoll) < 6.0f,
+            )
+        }
+
+        val ramp = track.ramps[0]
+        val bakedRampPitch = TerrainHeightfield.sampleBakedGroundPitchDeg(grid, ramp.x, ramp.y, ramp.launchAngleRad)
+        assertTrue("Baked ramp pitch ($bakedRampPitch) should be strongly nose-up", bakedRampPitch > 10f)
+    }
+
+    @Test
+    fun postFxResizeCatchesIllegalStateExceptionFromFboBuild() {
+        var attempts = 0
+        val postFx = StadiumPostFx(
+            fboFactory = { _, _, _, _ ->
+                attempts++
+                throw IllegalStateException("Frame buffer couldn't be constructed: incomplete attachment")
+            },
+        )
+        postFx.markShadersReadyForTest()
+        postFx.resize(960, 540)
+
+        assertTrue("FBO factory should have been invoked", attempts == 1)
+        org.junit.Assert.assertFalse("Failed FBO build must fall back to direct rendering (isReady=false)", postFx.isReady)
+
+        // Subsequent ensureFbos / releaseFbos must remain safe after initFailed
+        postFx.ensureFbos(960, 540)
+        assertTrue("Failed postFx must not retry FBO allocation", attempts == 1)
+        postFx.releaseFbos()
+        org.junit.Assert.assertFalse(postFx.isReady)
+    }
+
+    @Test
+    fun bakedTrackTextureDataIsManagedForEglContextLossRecovery() {
+        val track = TrackCatalog.getTrack(0, reversed = false)
+        val data = TrackTextureBaker.BakedTrackTextureData(track)
+        assertTrue("Baked track TextureData must be managed so EGL context loss reloads it", data.isManaged)
+        assertTrue("Baked track TextureData must dispose temporary Pixmap after GL upload", data.disposePixmap())
+        org.junit.Assert.assertEquals(Tuning.WORLD_W.toInt(), data.width)
+        org.junit.Assert.assertEquals(Tuning.WORLD_H.toInt(), data.height)
+        org.junit.Assert.assertEquals(com.badlogic.gdx.graphics.Pixmap.Format.RGBA8888, data.format)
+        org.junit.Assert.assertEquals(com.badlogic.gdx.graphics.TextureData.TextureDataType.Pixmap, data.type)
+        org.junit.Assert.assertFalse(data.useMipMaps())
+    }
 }

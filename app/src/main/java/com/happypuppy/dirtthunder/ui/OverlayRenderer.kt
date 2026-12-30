@@ -33,6 +33,25 @@ class OverlayRenderer(
     private val layout = GlyphLayout()
     private val scratchColor = Color()
 
+    private val heatResultRowRects: Array<HitRect> = Array(4) { i ->
+        val card = DirtUiControls.heatResultCardRect()
+        HitRect(card.x + 32f, card.top - 146f - i * 44f, card.w - 64f, 36f)
+    }
+    private val champWinRowRects: Array<HitRect> = Array(4) { i ->
+        val card = DirtUiControls.championshipWinCardRect()
+        HitRect(card.x + 36f, card.top - 156f - i * 40f, card.w - 72f, 34f)
+    }
+    private val shopPreviewBox: HitRect = DirtUiControls.speedShopCardRect().let { card ->
+        HitRect(card.right - 230f, card.top - 102f, 204f, 82f)
+    }
+    private val shopPillRects: Array<HitRect> = Array(5) { i ->
+        val ctrl = DirtUiControls.speedShopControls()[i]
+        HitRect(ctrl.rect.x + 14f, ctrl.rect.y + 12f, ctrl.rect.w - 28f, 34f)
+    }
+    private val aboutTrustRect: HitRect = DirtUiControls.aboutCardRect().let { card ->
+        HitRect(card.centerX - 185f, card.y + 132f, 370f, 32f)
+    }
+
     fun renderIntro(
         batch: SpriteBatch,
         shapes: ShapeRenderer,
@@ -134,7 +153,8 @@ class OverlayRenderer(
         // Top clay accent stripe
         GameUiPrimitives.drawRoundedRectFilled(shapes, card.x + 24f, card.top - 102f, card.w - 48f, 4f, 2f, GameUiPalette.ACCENT_CLAY)
 
-        for (c in controls) {
+        for (i in controls.indices) {
+            val c = controls[i]
             when (c.id) {
                 "title_championship" -> GameUiPrimitives.drawFramedCard(shapes, c.rect, GameUiPalette.ACCENT_CLAY, GameUiPalette.ACCENT_GOLD, 12f, 2f)
                 "title_quick_race" -> GameUiPrimitives.drawFramedCard(shapes, c.rect, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.ACCENT_PRIMARY, 12f, 2f)
@@ -197,7 +217,8 @@ class OverlayRenderer(
 
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
-        for (c in controls) {
+        for (i in controls.indices) {
+            val c = controls[i]
             when {
                 c.id == "quick_close" -> {
                     GameUiPrimitives.drawFramedCard(shapes, c.rect, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.BORDER_SUBTLE, 12f, 1.5f)
@@ -210,12 +231,12 @@ class OverlayRenderer(
                     val fill = when {
                         isSelected -> GameUiPalette.SURFACE_PRESSED
                         unlocked -> GameUiPalette.SURFACE_ELEVATED
-                        else -> Color(0.08f, 0.11f, 0.20f, 0.9f)
+                        else -> LOCKED_TILE_FILL
                     }
                     val border = when {
                         isSelected -> GameUiPalette.ACCENT_GOLD
                         unlocked -> GameUiPalette.BORDER_SUBTLE
-                        else -> Color(0.18f, 0.22f, 0.34f, 0.8f)
+                        else -> LOCKED_TILE_BORDER
                     }
                     GameUiPrimitives.drawFramedCard(shapes, c.rect, fill, border, 12f, if (isSelected) 2.5f else 1.5f)
                     // Draw crisp vector track minimap inside tile!
@@ -284,7 +305,8 @@ class OverlayRenderer(
 
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
-        for (c in controls) {
+        for (i in controls.indices) {
+            val c = controls[i]
             when (c.id) {
                 "pause_resume" -> GameUiPrimitives.drawFramedCard(shapes, c.rect, GameUiPalette.ACCENT_CLAY, GameUiPalette.ACCENT_GOLD, 12f, 2f)
                 "pause_restart" -> GameUiPrimitives.drawFramedCard(shapes, c.rect, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.ACCENT_PRIMARY, 12f, 1.5f)
@@ -332,14 +354,14 @@ class OverlayRenderer(
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         // Standings rows
         for (i in summary.standings.indices) {
-            val rowY = card.top - 146f - i * 44f
+            val rowRect = heatResultRowRects[i]
             val st = summary.standings[i]
             val fill = if (st.isPlayer) GameUiPalette.SURFACE_PRESSED else GameUiPalette.SURFACE_ELEVATED
             val border = if (st.isPlayer) GameUiPalette.ACCENT_GOLD else GameUiPalette.BORDER_SUBTLE
-            GameUiPrimitives.drawFramedCard(shapes, HitRect(card.x + 32f, rowY, card.w - 64f, 36f), fill, border, 8f, 1.5f)
+            GameUiPrimitives.drawFramedCard(shapes, rowRect, fill, border, 8f, 1.5f)
             // Color swatch for truck
             shapes.color = truckSwatchColor(st.archetype)
-            shapes.rect(card.x + 84f, rowY + 8f, 10f, 20f)
+            shapes.rect(card.x + 84f, rowRect.y + 8f, 10f, 20f)
         }
 
         // Action buttons
@@ -369,7 +391,7 @@ class OverlayRenderer(
         }
 
         if (engine.mode == GameMode.CHAMPIONSHIP) {
-            val purseLine = "PRIZE ${SpeedShop.formatCash(summary.podiumPayout)}  +  PICKUPS ${SpeedShop.formatCash(summary.pickupCashBonus)}  |  CASH: ${SpeedShop.formatCash(engine.championship.cash)}"
+            val purseLine = "PRIZE ${SpeedShop.formatCash(summary.podiumPayout)}  +  PICKUPS ${SpeedShop.formatCash(summary.pickupCashBonus)}  |  CASH: ${SpeedShop.formatCash(engine.displayChampionshipCash)}"
             GameUiPrimitives.drawCenteredText(batch, font, layout, purseLine, card.centerX, card.y + 106f, 0.95f, GameUiPalette.ACCENT_SUCCESS)
         }
 
@@ -404,16 +426,14 @@ class OverlayRenderer(
         shapes.begin(ShapeRenderer.ShapeType.Filled)
 
         // Next Track minimap preview box in top-right of Speed Shop header
-        val previewBox = HitRect(card.right - 230f, card.top - 102f, 204f, 82f)
-        GameUiPrimitives.drawFramedCard(shapes, previewBox, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.BORDER_SUBTLE, 10f, 1.5f)
-        drawTrackMinimap(shapes, nextTrack, previewBox.x + 12f, previewBox.y + 10f, previewBox.w - 24f, 44f, GameUiPalette.ACCENT_CLAY)
+        GameUiPrimitives.drawFramedCard(shapes, shopPreviewBox, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.BORDER_SUBTLE, 10f, 1.5f)
+        drawTrackMinimap(shapes, nextTrack, shopPreviewBox.x + 12f, shopPreviewBox.y + 10f, shopPreviewBox.w - 24f, 44f, GameUiPalette.ACCENT_CLAY)
 
-        val stats = arrayOf(UpgradeStat.TOP_SPEED, UpgradeStat.ACCEL, UpgradeStat.TIRES, UpgradeStat.SHOCKS, UpgradeStat.NITRO)
         for (i in 0 until 5) {
             val ctrl = controls[i]
-            val stat = stats[i]
+            val stat = SHOP_STATS[i]
             val affordable = SpeedShop.canAfford(stat, champ.cash, champ.upgrades, champ.nitroStock)
-            val fill = if (affordable) GameUiPalette.SURFACE_ELEVATED else Color(0.08f, 0.11f, 0.20f, 0.92f)
+            val fill = if (affordable) GameUiPalette.SURFACE_ELEVATED else UNAFFORDABLE_SHOP_FILL
             val border = if (affordable) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.BORDER_SUBTLE
             GameUiPrimitives.drawFramedCard(shapes, ctrl.rect, fill, border, 12f, if (affordable) 2f else 1.5f)
 
@@ -436,7 +456,7 @@ class OverlayRenderer(
             }
 
             // Cost pill at bottom of tile
-            val pillRect = HitRect(ctrl.rect.x + 14f, ctrl.rect.y + 12f, ctrl.rect.w - 28f, 34f)
+            val pillRect = shopPillRects[i]
             val pillColor = if (affordable) GameUiPalette.ACCENT_SUCCESS else GameUiPalette.SURFACE_CARD
             GameUiPrimitives.drawRoundedRectFilled(shapes, pillRect.x, pillRect.y, pillRect.w, pillRect.h, 8f, pillColor)
         }
@@ -457,12 +477,12 @@ class OverlayRenderer(
 
         // Next track preview label
         val nextLbl = "NEXT: H${champ.currentHeatIndex + 1}/16 ${nextTrack.displayName}"
-        GameUiPrimitives.drawCenteredText(batch, font, layout, nextLbl, previewBox.centerX, previewBox.top - 14f, 0.78f, GameUiPalette.TEXT_PRIMARY)
+        GameUiPrimitives.drawCenteredText(batch, font, layout, nextLbl, shopPreviewBox.centerX, shopPreviewBox.top - 14f, 0.78f, GameUiPalette.TEXT_PRIMARY)
 
         // 5 stat tiles: 16-bit icon + label + cost
         for (i in 0 until 5) {
             val ctrl = controls[i]
-            val stat = stats[i]
+            val stat = SHOP_STATS[i]
             val icon = sprites.shopIcon(stat)
             val iconH = 52f
             val iconW = iconH * (icon.width.toFloat() / maxOf(1f, icon.height.toFloat()))
@@ -518,18 +538,18 @@ class OverlayRenderer(
         val order = TruckArchetype.entries.sortedByDescending { champ.totalPoints[it.ordinal] }
         for (i in order.indices) {
             val arch = order[i]
-            val rowY = card.top - 156f - i * 40f
+            val rowRect = champWinRowRects[i]
             val isPlayer = arch == TruckArchetype.PLAYER_RED
             GameUiPrimitives.drawFramedCard(
                 shapes,
-                HitRect(card.x + 36f, rowY, card.w - 72f, 34f),
+                rowRect,
                 if (isPlayer) GameUiPalette.SURFACE_PRESSED else GameUiPalette.SURFACE_ELEVATED,
                 if (isPlayer) GameUiPalette.ACCENT_GOLD else GameUiPalette.BORDER_SUBTLE,
                 8f,
                 1.5f,
             )
             shapes.color = truckSwatchColor(arch)
-            shapes.rect(card.x + 84f, rowY + 7f, 10f, 20f)
+            shapes.rect(card.x + 84f, rowRect.y + 7f, 10f, 20f)
         }
 
         GameUiPrimitives.drawFramedCard(shapes, controls[0].rect, GameUiPalette.ACCENT_CLAY, GameUiPalette.ACCENT_GOLD, 12f, 2f)
@@ -581,7 +601,8 @@ class OverlayRenderer(
 
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
-        for (c in controls) {
+        for (i in controls.indices) {
+            val c = controls[i]
             when (c.id) {
                 "settings_close" -> {
                     GameUiPrimitives.drawFramedCard(shapes, c.rect, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.BORDER_SUBTLE, 12f, 1.5f)
@@ -657,10 +678,10 @@ class OverlayRenderer(
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         // Trust pill
-        val trustRect = HitRect(card.centerX - 185f, card.y + 132f, 370f, 32f)
-        GameUiPrimitives.drawFramedCard(shapes, trustRect, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.ACCENT_SUCCESS, 16f, 1.5f)
+        GameUiPrimitives.drawFramedCard(shapes, aboutTrustRect, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.ACCENT_SUCCESS, 16f, 1.5f)
 
-        for (c in controls) {
+        for (i in controls.indices) {
+            val c = controls[i]
             if (c.id == "about_close") {
                 GameUiPrimitives.drawFramedCard(shapes, c.rect, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.BORDER_SUBTLE, 12f, 1.5f)
                 UiIcons.drawCloseX(shapes, c.rect.centerX, c.rect.centerY, 22f, GameUiPalette.TEXT_PRIMARY)
@@ -703,7 +724,7 @@ class OverlayRenderer(
             layout,
             "Offline - Ad-free - No data collected",
             card.centerX,
-            trustRect.centerY,
+            aboutTrustRect.centerY,
             0.92f,
             GameUiPalette.ACCENT_SUCCESS,
         )
@@ -750,5 +771,18 @@ class OverlayRenderer(
         TruckArchetype.STEEL_ACE -> GameUiPalette.TRUCK_STEEL
         TruckArchetype.COBALT_BRAWLER -> GameUiPalette.TRUCK_BLUE
         TruckArchetype.AMBER_DRIFTER -> GameUiPalette.TRUCK_AMBER
+    }
+
+    companion object {
+        private val LOCKED_TILE_FILL = Color(0.08f, 0.11f, 0.20f, 0.9f)
+        private val LOCKED_TILE_BORDER = Color(0.18f, 0.22f, 0.34f, 0.8f)
+        private val UNAFFORDABLE_SHOP_FILL = Color(0.08f, 0.11f, 0.20f, 0.92f)
+        private val SHOP_STATS = arrayOf(
+            UpgradeStat.TOP_SPEED,
+            UpgradeStat.ACCEL,
+            UpgradeStat.TIRES,
+            UpgradeStat.SHOCKS,
+            UpgradeStat.NITRO,
+        )
     }
 }

@@ -3,6 +3,8 @@ package com.happypuppy.dirtthunder.render
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.Texture
+import com.badlogic.gdx.graphics.TextureData
+import com.badlogic.gdx.utils.GdxRuntimeException
 import com.happypuppy.dirtthunder.sim.BakedTrack
 import com.happypuppy.dirtthunder.sim.SurfaceType
 import com.happypuppy.dirtthunder.sim.Tuning
@@ -27,12 +29,62 @@ object TrackTextureBaker {
         15, 7, 13, 5,
     )
 
+    /**
+     * Managed [TextureData] that re-bakes the 960x540 track Pixmap automatically
+     * whenever libGDX reloads managed textures after an Android EGL context loss.
+     */
+    class BakedTrackTextureData(
+        private val track: BakedTrack,
+        private val dressing: StadiumDressing? = null,
+    ) : TextureData {
+        private var preparedPixmap: Pixmap? = null
+
+        override fun getType(): TextureData.TextureDataType = TextureData.TextureDataType.Pixmap
+
+        override fun isPrepared(): Boolean = preparedPixmap != null
+
+        override fun prepare() {
+            if (preparedPixmap == null) {
+                preparedPixmap = bakeTrackPixmap(track, dressing)
+            }
+        }
+
+        override fun consumePixmap(): Pixmap {
+            val pixmap = preparedPixmap ?: bakeTrackPixmap(track, dressing)
+            preparedPixmap = null
+            return pixmap
+        }
+
+        override fun disposePixmap(): Boolean = true
+
+        override fun consumeCustomData(target: Int) {
+            throw GdxRuntimeException("BakedTrackTextureData uses Pixmap data, not custom GL upload")
+        }
+
+        override fun getWidth(): Int = Tuning.WORLD_W.toInt()
+
+        override fun getHeight(): Int = Tuning.WORLD_H.toInt()
+
+        override fun getFormat(): Pixmap.Format = Pixmap.Format.RGBA8888
+
+        override fun useMipMaps(): Boolean = false
+
+        override fun isManaged(): Boolean = true
+    }
+
     fun bakeTrackTexture(track: BakedTrack, dressing: StadiumDressing? = null): Texture {
+        val tex = Texture(BakedTrackTextureData(track, dressing))
+        tex.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
+        return tex
+    }
+
+    fun bakeTrackPixmap(track: BakedTrack, dressing: StadiumDressing? = null): Pixmap {
         val w = Tuning.WORLD_W.toInt()
         val h = Tuning.WORLD_H.toInt()
         val pixmap = Pixmap(w, h, Pixmap.Format.RGBA8888)
-        pixmap.setColor(0f, 0f, 0f, 0f)
-        pixmap.fill()
+        try {
+            pixmap.setColor(0f, 0f, 0f, 0f)
+            pixmap.fill()
 
         val cBermCrest = rgba(198, 122, 68, 255)
         val cBermInner = rgba(154, 78, 42, 255)
@@ -302,10 +354,11 @@ object TrackTextureBaker {
             u += 1f
         }
 
-        val tex = Texture(pixmap)
-        tex.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
-        pixmap.dispose()
-        return tex
+        return pixmap
+        } catch (t: Throwable) {
+            pixmap.dispose()
+            throw t
+        }
     }
 
     private fun bakeDirtMounds(pixmap: Pixmap, track: BakedTrack, w: Int, h: Int) {

@@ -85,4 +85,82 @@ class UiIconControlsTest {
         assertFalse(splash.isActive)
         assertFalse(splash.skip())
     }
+
+    @Test
+    fun modalReturnTrackerPreventsSettingsAboutSoftLock() {
+        val tracker = ModalReturnTracker()
+
+        // TITLE -> SETTINGS -> ABOUT -> close -> SETTINGS -> close -> TITLE
+        assertEquals(com.happypuppy.dirtthunder.sim.GamePhase.SETTINGS, tracker.openSettings(com.happypuppy.dirtthunder.sim.GamePhase.TITLE))
+        assertEquals(com.happypuppy.dirtthunder.sim.GamePhase.ABOUT, tracker.openAbout(com.happypuppy.dirtthunder.sim.GamePhase.SETTINGS))
+        assertEquals(com.happypuppy.dirtthunder.sim.GamePhase.SETTINGS, tracker.closeAbout())
+        assertEquals(com.happypuppy.dirtthunder.sim.GamePhase.TITLE, tracker.closeSettings())
+
+        // PAUSED -> SETTINGS -> ABOUT -> close -> ABOUT -> close -> close -> PAUSED
+        assertEquals(com.happypuppy.dirtthunder.sim.GamePhase.SETTINGS, tracker.openSettings(com.happypuppy.dirtthunder.sim.GamePhase.PAUSED))
+        assertEquals(com.happypuppy.dirtthunder.sim.GamePhase.ABOUT, tracker.openAbout(com.happypuppy.dirtthunder.sim.GamePhase.SETTINGS))
+        assertEquals(com.happypuppy.dirtthunder.sim.GamePhase.SETTINGS, tracker.closeAbout())
+        assertEquals(com.happypuppy.dirtthunder.sim.GamePhase.ABOUT, tracker.openAbout(com.happypuppy.dirtthunder.sim.GamePhase.SETTINGS))
+        assertEquals(com.happypuppy.dirtthunder.sim.GamePhase.SETTINGS, tracker.closeAbout())
+        assertEquals(com.happypuppy.dirtthunder.sim.GamePhase.PAUSED, tracker.closeSettings())
+
+        // Direct TITLE -> ABOUT -> close -> TITLE
+        assertEquals(com.happypuppy.dirtthunder.sim.GamePhase.ABOUT, tracker.openAbout(com.happypuppy.dirtthunder.sim.GamePhase.TITLE))
+        assertEquals(com.happypuppy.dirtthunder.sim.GamePhase.TITLE, tracker.closeAbout())
+    }
+
+    @Test
+    fun topHudBarNeverOverlapsAcross16x9And20x9WithDisplayCutouts() {
+        val viewports = listOf(
+            Triple("16:9", 0f, 960f),
+            Triple("20:9", -126f, 1086f),
+        )
+        val insets = listOf(0f, 28f, 56f)
+
+        for ((label, worldLeft, worldRight) in viewports) {
+            for (leftInset in insets) {
+                for (rightInset in insets) {
+                    val layout = DirtUiControls.hudTopBarLayout(
+                        worldLeft = worldLeft,
+                        worldRight = worldRight,
+                        worldTop = 540f,
+                        leftInset = leftInset,
+                        rightInset = rightInset,
+                        topInset = 18f,
+                    )
+                    val rects = listOf(
+                        "leftPill" to layout.leftPill,
+                        "centerPill" to layout.centerPill,
+                        "hud_mute" to layout.controls[0].rect,
+                        "hud_pause" to layout.controls[1].rect,
+                    )
+                    for ((name, rect) in rects) {
+                        assertTrue(
+                            "$label (L=$leftInset,R=$rightInset) $name left=${rect.x} intrudes left inset",
+                            rect.x >= worldLeft + leftInset,
+                        )
+                        assertTrue(
+                            "$label (L=$leftInset,R=$rightInset) $name right=${rect.right} intrudes right inset",
+                            rect.right <= worldRight - rightInset,
+                        )
+                    }
+                    for (i in rects.indices) {
+                        for (j in i + 1 until rects.size) {
+                            val (na, ra) = rects[i]
+                            val (nb, rb) = rects[j]
+                            assertFalse(
+                                "$label (L=$leftInset,R=$rightInset) $na overlaps $nb",
+                                ra.overlaps(rb),
+                            )
+                            val gap = ra.minGapTo(rb)
+                            assertTrue(
+                                "$label (L=$leftInset,R=$rightInset) gap($na, $nb)=$gap < ${DirtUiControls.MIN_GAP}",
+                                gap >= DirtUiControls.MIN_GAP,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

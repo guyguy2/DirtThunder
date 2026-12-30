@@ -112,70 +112,76 @@ class RaceRenderer3D(
 
     fun init() {
         if (shadersCompiled) return
-        ShaderProgram.pedantic = false
-        val tShader = ShaderProgram(TERRAIN_VERT, TERRAIN_FRAG)
-        val mShader = ShaderProgram(MODEL_VERT, MODEL_FRAG)
-        val twShader = ShaderProgram(TEX_WALL_VERT, TEX_WALL_FRAG)
-        val uShader = ShaderProgram(UNLIT_VERT, UNLIT_FRAG)
-        val bShader = ShaderProgram(BATCH_VERT, BATCH_FRAG)
+        try {
+            ShaderProgram.pedantic = false
+            val tShader = ShaderProgram(TERRAIN_VERT, TERRAIN_FRAG)
+            val mShader = ShaderProgram(MODEL_VERT, MODEL_FRAG)
+            val twShader = ShaderProgram(TEX_WALL_VERT, TEX_WALL_FRAG)
+            val uShader = ShaderProgram(UNLIT_VERT, UNLIT_FRAG)
+            val bShader = ShaderProgram(BATCH_VERT, BATCH_FRAG)
 
-        if (!tShader.isCompiled || !mShader.isCompiled || !twShader.isCompiled || !uShader.isCompiled || !bShader.isCompiled) {
-            Gdx.app?.error(
-                "RaceRenderer3D",
-                "3D Shader compile failed. T=${tShader.log} | M=${mShader.log} | W=${twShader.log} | U=${uShader.log} | B=${bShader.log}",
+            if (!tShader.isCompiled || !mShader.isCompiled || !twShader.isCompiled || !uShader.isCompiled || !bShader.isCompiled) {
+                Gdx.app?.error(
+                    "RaceRenderer3D",
+                    "3D Shader compile failed. T=${tShader.log} | M=${mShader.log} | W=${twShader.log} | U=${uShader.log} | B=${bShader.log}",
+                )
+                tShader.dispose()
+                mShader.dispose()
+                twShader.dispose()
+                uShader.dispose()
+                bShader.dispose()
+                return
+            }
+            terrainShader = tShader
+            modelShader = mShader
+            texturedWallShader = twShader
+            unlitShader = uShader
+            batchShader = bShader
+
+            stadiumBowlMesh = StadiumMeshBuilder3D.buildStadiumBowlMesh()
+            stadiumCrowdMesh = StadiumMeshBuilder3D.buildTexturedCrowdMesh()
+            stadiumSponsorWallMesh = StadiumMeshBuilder3D.buildTexturedSponsorWallMesh()
+            truckChassisMeshes[TruckArchetype.PLAYER_RED.ordinal] = StadiumMeshBuilder3D.buildTruckChassisMesh(TruckArchetype.PLAYER_RED)
+            truckChassisMeshes[TruckArchetype.STEEL_ACE.ordinal] = StadiumMeshBuilder3D.buildTruckChassisMesh(TruckArchetype.STEEL_ACE)
+            truckChassisMeshes[TruckArchetype.COBALT_BRAWLER.ordinal] = StadiumMeshBuilder3D.buildTruckChassisMesh(TruckArchetype.COBALT_BRAWLER)
+            truckChassisMeshes[TruckArchetype.AMBER_DRIFTER.ordinal] = StadiumMeshBuilder3D.buildTruckChassisMesh(TruckArchetype.AMBER_DRIFTER)
+            wheelMesh = StadiumMeshBuilder3D.buildWheelMesh()
+            tireBarrierMesh = StadiumMeshBuilder3D.buildTireBarrierMesh()
+            gantryArchMesh = StadiumMeshBuilder3D.buildGantryArchMesh()
+            bannerArchMesh = StadiumMeshBuilder3D.buildBannerArchMesh()
+            starterBoothMesh = StadiumMeshBuilder3D.buildStarterBoothMesh()
+            cashPickupMesh = StadiumMeshBuilder3D.buildCashPickupMesh()
+            nitroPickupMesh = StadiumMeshBuilder3D.buildNitroPickupMesh()
+            shadowDiscMesh = StadiumMeshBuilder3D.buildShadowDiscMesh()
+
+            val batchAttrs = VertexAttributes(
+                VertexAttribute(VertexAttributes.Usage.Position, 3, "a_position"),
+                VertexAttribute(VertexAttributes.Usage.ColorPacked, 4, "a_color"),
             )
-            tShader.dispose()
-            mShader.dispose()
-            twShader.dispose()
-            uShader.dispose()
-            bShader.dispose()
-            return
-        }
-        terrainShader = tShader
-        modelShader = mShader
-        texturedWallShader = twShader
-        unlitShader = uShader
-        batchShader = bShader
+            val batchIndices = ShortArray(MAX_BATCH_QUADS * 6)
+            var ii = 0
+            for (q in 0 until MAX_BATCH_QUADS) {
+                val base = (q * 4).toShort()
+                batchIndices[ii++] = base
+                batchIndices[ii++] = (base + 1).toShort()
+                batchIndices[ii++] = (base + 2).toShort()
+                batchIndices[ii++] = base
+                batchIndices[ii++] = (base + 2).toShort()
+                batchIndices[ii++] = (base + 3).toShort()
+            }
+            quadBatchMesh = Mesh(false, MAX_BATCH_QUADS * 4, batchIndices.size, batchAttrs).apply {
+                setIndices(batchIndices)
+            }
 
-        stadiumBowlMesh = StadiumMeshBuilder3D.buildStadiumBowlMesh()
-        stadiumCrowdMesh = StadiumMeshBuilder3D.buildTexturedCrowdMesh()
-        stadiumSponsorWallMesh = StadiumMeshBuilder3D.buildTexturedSponsorWallMesh()
-        truckChassisMeshes[TruckArchetype.PLAYER_RED.ordinal] = StadiumMeshBuilder3D.buildTruckChassisMesh(TruckArchetype.PLAYER_RED)
-        truckChassisMeshes[TruckArchetype.STEEL_ACE.ordinal] = StadiumMeshBuilder3D.buildTruckChassisMesh(TruckArchetype.STEEL_ACE)
-        truckChassisMeshes[TruckArchetype.COBALT_BRAWLER.ordinal] = StadiumMeshBuilder3D.buildTruckChassisMesh(TruckArchetype.COBALT_BRAWLER)
-        truckChassisMeshes[TruckArchetype.AMBER_DRIFTER.ordinal] = StadiumMeshBuilder3D.buildTruckChassisMesh(TruckArchetype.AMBER_DRIFTER)
-        wheelMesh = StadiumMeshBuilder3D.buildWheelMesh()
-        tireBarrierMesh = StadiumMeshBuilder3D.buildTireBarrierMesh()
-        gantryArchMesh = StadiumMeshBuilder3D.buildGantryArchMesh()
-        bannerArchMesh = StadiumMeshBuilder3D.buildBannerArchMesh()
-        starterBoothMesh = StadiumMeshBuilder3D.buildStarterBoothMesh()
-        cashPickupMesh = StadiumMeshBuilder3D.buildCashPickupMesh()
-        nitroPickupMesh = StadiumMeshBuilder3D.buildNitroPickupMesh()
-        shadowDiscMesh = StadiumMeshBuilder3D.buildShadowDiscMesh()
-
-        val batchAttrs = VertexAttributes(
-            VertexAttribute(VertexAttributes.Usage.Position, 3, "a_position"),
-            VertexAttribute(VertexAttributes.Usage.ColorPacked, 4, "a_color"),
-        )
-        val batchIndices = ShortArray(MAX_BATCH_QUADS * 6)
-        var ii = 0
-        for (q in 0 until MAX_BATCH_QUADS) {
-            val base = (q * 4).toShort()
-            batchIndices[ii++] = base
-            batchIndices[ii++] = (base + 1).toShort()
-            batchIndices[ii++] = (base + 2).toShort()
-            batchIndices[ii++] = base
-            batchIndices[ii++] = (base + 2).toShort()
-            batchIndices[ii++] = (base + 3).toShort()
+            shadersCompiled = true
+        } catch (t: Throwable) {
+            Gdx.app?.error("RaceRenderer3D", "3D init failed, using 2D fallback", t)
+            dispose()
         }
-        quadBatchMesh = Mesh(false, MAX_BATCH_QUADS * 4, batchIndices.size, batchAttrs).apply {
-            setIndices(batchIndices)
-        }
-
-        shadersCompiled = true
     }
 
     fun ensureTrackMesh(track: BakedTrack) {
+        invalidateTrackTextureIfLost()
         val key = track.definition.index * 2 + if (track.reversed) 1 else 0
         if (key == bakedTrackKey && terrainMesh != null && bakedTrackTex != null) return
 
@@ -199,6 +205,16 @@ class RaceRenderer3D(
         }
     }
 
+    fun invalidateTrackTextureIfLost() {
+        val tex = bakedTrackTex ?: return
+        val gl = Gdx.gl ?: return
+        if (!gl.glIsTexture(tex.textureObjectHandle)) {
+            tex.dispose()
+            bakedTrackTex = null
+            bakedTrackKey = -1
+        }
+    }
+
     private fun heightAt(simX: Float, simY: Float): Float =
         TerrainHeightfield.sampleBakedHeight(heightGrid, simX, simY)
 
@@ -210,7 +226,6 @@ class RaceRenderer3D(
         val rate = if (targetKick > nitroVisualKick) 8f else 3.2f
         nitroVisualKick += (targetKick - nitroVisualKick) * (dt * rate).coerceIn(0f, 1f)
 
-        val track = engine.track
         for (i in 0 until 4) {
             val t = engine.trucks[i]
             val spd = t.speed()
@@ -219,9 +234,9 @@ class RaceRenderer3D(
             val targetPitch = if (t.isAirborne) {
                 (t.vz * 0.24f).coerceIn(-24f, 36f)
             } else {
-                TerrainHeightfield.sampleGroundPitchDeg(track, t.x, t.y, t.headingRad)
+                TerrainHeightfield.sampleBakedGroundPitchDeg(heightGrid, t.x, t.y, t.headingRad)
             }
-            val groundRoll = if (t.isAirborne) 0f else TerrainHeightfield.sampleGroundRollDeg(track, t.x, t.y, t.headingRad)
+            val groundRoll = if (t.isAirborne) 0f else TerrainHeightfield.sampleBakedGroundRollDeg(heightGrid, t.x, t.y, t.headingRad)
             val driftRoll = -t.steeringInput * (5.5f + t.skidIntensity * 13f)
             val rattleRoll = if (reducedMotion) 0f else t.mogulRattle * 6.5f
             val targetRoll = (groundRoll + driftRoll + rattleRoll).coerceIn(-26f, 26f)
@@ -355,7 +370,9 @@ class RaceRenderer3D(
         drawLitMesh(mShader, stadiumBowlMesh!!, modelMat, 1f, 1f, 1f, 0f)
 
         val tireMesh = tireBarrierMesh!!
-        for (prop in currentDressing.infieldProps) {
+        val infieldProps = currentDressing.infieldProps
+        for (i in infieldProps.indices) {
+            val prop = infieldProps[i]
             if (prop.kind != InfieldPropKind.SPARE_TIRE) continue
             val wx = TerrainHeightfield.toWorldX(prop.x)
             val wz = TerrainHeightfield.toWorldZ(prop.y)
@@ -388,7 +405,9 @@ class RaceRenderer3D(
 
         // Colorful overhead pennant flag arches spanning canyon chutes & straights
         bannerArchMesh?.let { bMesh ->
-            for (arch in track.definition.bannerArches) {
+            val arches = track.definition.bannerArches
+            for (i in arches.indices) {
+                val arch = arches[i]
                 val ax = TerrainHeightfield.toWorldX(arch.x)
                 val az = TerrainHeightfield.toWorldZ(arch.y)
                 val ay = heightAt(arch.x, arch.y).coerceAtLeast(0f)
@@ -616,7 +635,9 @@ class RaceRenderer3D(
 
         // 6. Grandstand Crowd Camera Flashes seated along the 3D north tiers
         if (!reducedMotion) {
-            for ((idx, flash) in currentDressing.crowdFlashes.withIndex()) {
+            val flashes = currentDressing.crowdFlashes
+            for (idx in flashes.indices) {
+                val flash = flashes[idx]
                 val cycle = (animTime + flash.phaseOffset) % flash.periodSec
                 if (cycle > 0.14f) continue
                 val env = 1f - (cycle / 0.14f)
@@ -1066,7 +1087,7 @@ void main() {
     vec3 ambient = mix(vec3(0.20, 0.24, 0.36), vec3(0.40, 0.43, 0.50), N.y * 0.5 + 0.5);
     vec3 lit = base * (ambient + u_floodColor * (d1 * 0.68 + d2 * 0.45));
 
-    float rim = pow(1.0 - max(dot(N, V), 0.0), 2.5);
+    float rim = pow(clamp(1.0 - dot(N, V), 0.0, 1.0), 2.5);
     v_litColor = lit + u_floodColor * rim * 0.24 + base * u_emissive;
     gl_Position = u_mvp * vec4(a_position, 1.0);
 }

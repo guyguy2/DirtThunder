@@ -119,6 +119,13 @@ class RaceEngine(
     private var accumulator: Float = 0f
     private var aiHeatLevel: Int = 0
 
+    // Deferred championship rewards (committed atomically when player advances past HEAT_RESULT)
+    private var pendingHeatPoints: IntArray? = null
+    private var pendingPayout: Int = 0
+    private var pendingPickupCash: Int = 0
+    private var pendingNitroStock: Int = 0
+    private var championshipResultCommitted: Boolean = false
+
     // Player live controls (written by input layer)
     var playerSteerInput: Float = 0f
     var playerBrakeHeld: Boolean = false
@@ -127,6 +134,17 @@ class RaceEngine(
 
     val playerTruck: TruckState
         get() = trucks[0]
+
+    /**
+     * Live cash readout for HUD and HEAT_RESULT without mutating persisted [championship]
+     * before the player commits the heat result (preventing RETRY / RESTART farming).
+     */
+    val displayChampionshipCash: Int
+        get() = if (mode == GameMode.CHAMPIONSHIP && !championshipResultCommitted) {
+            championship.cash + playerTruck.cashCollectedThisHeat + (lastSummary?.podiumPayout ?: 0)
+        } else {
+            championship.cash
+        }
 
     fun startAttractRace(trackIdx: Int = 0) {
         mode = GameMode.ATTRACT
@@ -216,6 +234,11 @@ class RaceEngine(
         accumulator = 0f
         isHeatComplete = false
         lastSummary = null
+        pendingHeatPoints = null
+        pendingPayout = 0
+        pendingPickupCash = 0
+        pendingNitroStock = 0
+        championshipResultCommitted = false
         playerSteerInput = 0f
         playerBrakeHeld = false
         playerNitroTrigger = false
@@ -275,12 +298,13 @@ class RaceEngine(
         raceElapsedSec += dt
 
         val playerProg = playerTruck.raceProgress
-        val attractMode = (mode == GameMode.ATTRACT) || aiControlsPlayerForTest
+        val isAttract = (mode == GameMode.ATTRACT)
+        val playerIsAiDriven = isAttract || aiControlsPlayerForTest
 
         // 1. Gather controls & step each truck's physics
         for (i in trucks.indices) {
             val t = trucks[i]
-            val paceMult = if (t.isPlayer && !attractMode) {
+            val paceMult = if (t.isPlayer && !playerIsAiDriven) {
                 if (t.finished) {
                     // After player finishes, AI cruises cleanly
                     AiDriver.updateAiControl(t, track, playerProg, attractMode = true, heatIndexZeroBased = aiHeatLevel)
@@ -292,7 +316,10 @@ class RaceEngine(
                     1.0f
                 }
             } else {
-                AiDriver.updateAiControl(t, track, playerProg, attractMode = attractMode, heatIndexZeroBased = aiHeatLevel)
+                // Keep rivals on real progressive difficulty + rubber-banding during aiControlsPlayerForTest
+                // while the test-driven player truck holds neutral 1.0x pace.
+                val useFlatAttractPace = isAttract || (t.isPlayer && aiControlsPlayerForTest)
+                AiDriver.updateAiControl(t, track, playerProg, attractMode = useFlatAttractPace, heatIndexZeroBased = aiHeatLevel)
             }
             stepTruckPhysics(t, dt, paceMult)
         }
@@ -526,11 +553,25 @@ class RaceEngine(
         // 6. Wall & Tire Stack glancing collisions (never glue-trap)
         resolveWallAndTireCollision(t)
 
-        // 7. Anti-stuck recovery nudge
+        // 7. Anti-stuck recovery nudge (refresh nearest local waypoint so human players aim forward along track)
         if (t.speed() < Tuning.STUCK_SPEED_THRESHOLD && !t.brakeHeld) {
             t.stuckTimer += dt
             if (t.stuckTimer >= Tuning.STUCK_DURATION_SEC) {
-                val wp = track.waypoints[(t.aiWaypointIdx + 2) % track.waypoints.size]
+                val n = track.waypoints.size
+                var nearestIdx = t.aiWaypointIdx.coerceIn(0, n - 1)
+                var bestDistSq = Float.MAX_VALUE
+                for (i in 0 until n) {
+                    val wpi = track.waypoints[i]
+                    val dx = wpi.x - t.x
+                    val dy = wpi.y - t.y
+                    val dSq = dx * dx + dy * dy
+                    if (dSq < bestDistSq) {
+                        bestDistSq = dSq
+                        nearestIdx = i
+                    }
+                }
+                t.aiWaypointIdx = nearestIdx
+                val wp = track.waypoints[(nearestIdx + 2) % n]
                 val toAngle = atan2((wp.y - t.y).toDouble(), (wp.x - t.x).toDouble()).toFloat()
                 t.headingRad = toAngle
                 t.vx = cos(toAngle.toDouble()).toFloat() * 75f
@@ -663,6 +704,25 @@ class RaceEngine(
         val captureRadius = track.definition.halfWidth + 28f
         val captureSq = captureRadius * captureRadius
 
+        // Check legal shortcut checkpoint bridges before normal sequential checkpoint capture
+        val bridges = track.shortcutBridges
+        for (bIdx in bridges.indices) {
+            val bridge = bridges[bIdx]
+            val curTarget = t.nextCheckpointIdx
+            if (curTarget in bridge.firstBypassCp..bridge.lastBypassCp) {
+                val sdx = t.x - bridge.triggerX
+                val sdy = t.y - bridge.triggerY
+                if (sdx * sdx + sdy * sdy <= bridge.triggerRadius * bridge.triggerRadius) {
+                    val advance = bridge.exitCp - curTarget
+                    if (advance > 0) {
+                        t.checkpointsPassedInLap += advance
+                        t.nextCheckpointIdx = bridge.exitCp
+                    }
+                    break
+                }
+            }
+        }
+
         // Check current target checkpoint (and allow +1 lookahead only if shortcut/jump skimmed past)
         val targetCp = t.nextCheckpointIdx
         val targetWp = waypoints[checkpoints[targetCp]]
@@ -766,9 +826,6 @@ class RaceEngine(
                         when (p.type) {
                             PickupType.CASH -> {
                                 t.cashCollectedThisHeat += Tuning.PICKUP_CASH_VALUE
-                                if (t.isPlayer && mode == GameMode.CHAMPIONSHIP) {
-                                    championship.cash += Tuning.PICKUP_CASH_VALUE
-                                }
                             }
                             PickupType.NITRO -> {
                                 t.nitroStock = (t.nitroStock + 1).coerceAtMost(Tuning.NITRO_MAX_STOCK)
@@ -822,23 +879,20 @@ class RaceEngine(
         var playerPos = 4
         var payout = Tuning.PODIUM_PAYOUTS[3]
         var playerPts = Tuning.CHAMPIONSHIP_POINTS[3]
+        val heatPtsByArchetype = if (mode == GameMode.CHAMPIONSHIP) IntArray(4) else null
 
         for (rankIdx in sorted.indices) {
             val t = sorted[rankIdx]
             val pos = rankIdx + 1
             t.finishPosition = pos
             val pts = Tuning.CHAMPIONSHIP_POINTS[rankIdx]
-            if (mode == GameMode.CHAMPIONSHIP) {
-                championship.totalPoints[t.archetype.ordinal] += pts
+            if (heatPtsByArchetype != null) {
+                heatPtsByArchetype[t.archetype.ordinal] = pts
             }
             if (t.isPlayer) {
                 playerPos = pos
                 payout = Tuning.PODIUM_PAYOUTS[rankIdx]
                 playerPts = pts
-                if (mode == GameMode.CHAMPIONSHIP) {
-                    championship.cash += payout
-                    championship.nitroStock = t.nitroStock.coerceIn(0, Tuning.NITRO_MAX_STOCK)
-                }
             }
             standings.add(
                 TruckStanding(
@@ -849,6 +903,14 @@ class RaceEngine(
                     pointsAwarded = pts,
                 ),
             )
+        }
+
+        if (mode == GameMode.CHAMPIONSHIP) {
+            pendingHeatPoints = heatPtsByArchetype
+            pendingPayout = payout
+            pendingPickupCash = playerTruck.cashCollectedThisHeat
+            pendingNitroStock = playerTruck.nitroStock.coerceIn(0, Tuning.NITRO_MAX_STOCK)
+            championshipResultCommitted = false
         }
 
         val bestLap = if (playerTruck.bestLapTime < Float.MAX_VALUE * 0.5f) playerTruck.bestLapTime else 0f
@@ -867,7 +929,23 @@ class RaceEngine(
         eventListener?.onHeatFinished(playerPos, payout, playerPts)
     }
 
+    /**
+     * Commits pending podium cash, pickup cash, nitro stock, and championship points exactly once.
+     */
+    fun commitChampionshipHeatResult(): Boolean {
+        if (mode != GameMode.CHAMPIONSHIP || !isHeatComplete || championshipResultCommitted) return false
+        val pts = pendingHeatPoints ?: return false
+        for (i in championship.totalPoints.indices) {
+            championship.totalPoints[i] += pts[i]
+        }
+        championship.cash += pendingPayout + pendingPickupCash
+        championship.nitroStock = pendingNitroStock.coerceIn(0, Tuning.NITRO_MAX_STOCK)
+        championshipResultCommitted = true
+        return true
+    }
+
     fun advanceChampionshipHeat(): Boolean {
+        commitChampionshipHeatResult()
         if (championship.currentHeatIndex + 1 >= Tuning.TOTAL_CHAMPIONSHIP_HEATS) {
             championship.active = false
             return false // Championship complete!

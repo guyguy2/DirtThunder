@@ -271,6 +271,46 @@ object TerrainHeightfield {
         return heightGrid[gy * Tuning.GRID_W + gx]
     }
 
+    /** O(1) zero-alloc bilinear height lookup from a pre-baked 240x135 height grid for smooth slopes. */
+    fun sampleBakedHeightBilinear(heightGrid: FloatArray, simX: Float, simY: Float): Float {
+        val fx = (simX / Tuning.GRID_CELL - 0.5f).coerceIn(0f, Tuning.GRID_W - 1.001f)
+        val fy = (simY / Tuning.GRID_CELL - 0.5f).coerceIn(0f, Tuning.GRID_H - 1.001f)
+        val x0 = fx.toInt()
+        val y0 = fy.toInt()
+        val x1 = (x0 + 1).coerceAtMost(Tuning.GRID_W - 1)
+        val y1 = (y0 + 1).coerceAtMost(Tuning.GRID_H - 1)
+        val tx = fx - x0
+        val ty = fy - y0
+        val w = Tuning.GRID_W
+        val h00 = heightGrid[y0 * w + x0]
+        val h10 = heightGrid[y0 * w + x1]
+        val h01 = heightGrid[y1 * w + x0]
+        val h11 = heightGrid[y1 * w + x1]
+        val top = h00 + (h10 - h00) * tx
+        val bot = h01 + (h11 - h01) * tx
+        return top + (bot - top) * ty
+    }
+
+    /** O(1) zero-alloc grounded truck pitch angle (degrees) using the pre-baked height grid. */
+    fun sampleBakedGroundPitchDeg(heightGrid: FloatArray, simX: Float, simY: Float, headingRad: Float): Float {
+        val fx = cos(headingRad.toDouble()).toFloat() * 10f
+        val fy = sin(headingRad.toDouble()).toFloat() * 10f
+        val hFront = sampleBakedHeightBilinear(heightGrid, simX + fx, simY + fy)
+        val hBack = sampleBakedHeightBilinear(heightGrid, simX - fx, simY - fy)
+        val slopeRad = atan2((hFront - hBack).toDouble(), 20.0)
+        return (slopeRad * 180.0 / PI).toFloat().coerceIn(-34f, 42f)
+    }
+
+    /** O(1) zero-alloc grounded truck roll angle (degrees) using the pre-baked height grid. */
+    fun sampleBakedGroundRollDeg(heightGrid: FloatArray, simX: Float, simY: Float, headingRad: Float): Float {
+        val rx = sin(headingRad.toDouble()).toFloat() * 8f
+        val ry = -cos(headingRad.toDouble()).toFloat() * 8f
+        val hRight = sampleBakedHeightBilinear(heightGrid, simX + rx, simY + ry)
+        val hLeft = sampleBakedHeightBilinear(heightGrid, simX - rx, simY - ry)
+        val slopeRad = atan2((hLeft - hRight).toDouble(), 16.0)
+        return (slopeRad * 180.0 / PI).toFloat().coerceIn(-22f, 22f)
+    }
+
     private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
         val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
         return t * t * (3f - 2f * t)

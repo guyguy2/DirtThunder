@@ -14,6 +14,7 @@ object UiIcons {
     private const val GEAR_TEETH = 8
     private val gearCos = FloatArray(GEAR_TEETH) { i -> cos(i * 2.0 * PI / GEAR_TEETH).toFloat() }
     private val gearSin = FloatArray(GEAR_TEETH) { i -> sin(i * 2.0 * PI / GEAR_TEETH).toFloat() }
+    private val WHEEL_SPOKE_ANGLES = floatArrayOf(0f, PI.toFloat(), -PI.toFloat() * 0.5f)
 
     fun drawPause(shapes: ShapeRenderer, cx: Float, cy: Float, size: Float, color: Color) {
         shapes.color = color
@@ -143,10 +144,9 @@ object UiIcons {
         shapes.circle(cx, cy, radius * 0.74f, 24)
 
         val rad = (-angleDeg * PI / 180.0).toFloat()
-        val spokeAngles = floatArrayOf(0f, PI.toFloat(), -PI.toFloat() * 0.5f)
         shapes.color = color
-        for (a in spokeAngles) {
-            val th = rad + a
+        for (i in WHEEL_SPOKE_ANGLES.indices) {
+            val th = rad + WHEEL_SPOKE_ANGLES[i]
             val ex = cx + cos(th.toDouble()).toFloat() * radius * 0.78f
             val ey = cy + sin(th.toDouble()).toFloat() * radius * 0.78f
             shapes.rectLine(cx, cy, ex, ey, radius * 0.18f)

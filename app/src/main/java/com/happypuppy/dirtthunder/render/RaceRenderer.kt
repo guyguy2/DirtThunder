@@ -52,6 +52,7 @@ class RaceRenderer(
         get() = animTime
 
     fun ensureTrackTexture(track: BakedTrack) {
+        invalidateTrackTextureIfLost()
         val key = track.definition.index * 2 + if (track.reversed) 1 else 0
         if (key == bakedTrackKey && bakedTrackTex != null) return
         bakedTrackTex?.dispose()
@@ -60,6 +61,16 @@ class RaceRenderer(
         bakedTrackTex = TrackTextureBaker.bakeTrackTexture(track, currentDressing)
         bakedTrackKey = key
         particles.clear()
+    }
+
+    fun invalidateTrackTextureIfLost() {
+        val tex = bakedTrackTex ?: return
+        val gl = Gdx.gl ?: return
+        if (!gl.glIsTexture(tex.textureObjectHandle)) {
+            tex.dispose()
+            bakedTrackTex = null
+            bakedTrackKey = -1
+        }
     }
 
     fun updateVisuals(engine: RaceEngine, dt: Float, isRacing: Boolean) {

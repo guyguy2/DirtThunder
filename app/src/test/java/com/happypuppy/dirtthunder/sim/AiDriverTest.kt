@@ -113,6 +113,8 @@ class AiDriverTest {
     @Test
     fun allFourTrucksCompleteAll16ChampionshipHeatsWithoutGettingStuck() {
         val maxStepsPerHeat = (Tuning.AI_MAX_HEAT_TIME_SOAK / Tuning.FIXED_DT).toInt()
+        var heat1RivalAvgSec = 0f
+        var heat9RivalAvgSec = 0f
 
         for (heat in 0 until Tuning.TOTAL_CHAMPIONSHIP_HEATS) {
             val engine = RaceEngine()
@@ -129,11 +131,19 @@ class AiDriverTest {
             var steps = 0
             while (!engine.isHeatComplete && steps < maxStepsPerHeat) {
                 engine.stepFixed(Tuning.FIXED_DT)
-                if (steps % 60 == 0) {
+                if (steps % 15 == 0) {
                     for (t in engine.trucks) {
                         assertFalse(
                             "NaN state on heat ${heat + 1} (${engine.track.displayName}) for ${t.archetype}",
                             AiDriver.isNaNState(t),
+                        )
+                        assertTrue(
+                            "Out-of-bounds X (${t.x}) on heat ${heat + 1} (${engine.track.displayName}) for ${t.archetype}",
+                            t.x in (Tuning.ARENA_MIN_X - 24f)..(Tuning.ARENA_MAX_X + 24f),
+                        )
+                        assertTrue(
+                            "Out-of-bounds Y (${t.y}) on heat ${heat + 1} (${engine.track.displayName}) for ${t.archetype}",
+                            t.y in (Tuning.ARENA_MIN_Y - 24f)..(Tuning.ARENA_MAX_Y + 24f),
                         )
                     }
                 }
@@ -147,6 +157,40 @@ class AiDriverTest {
                 "Heat ${heat + 1} (${engine.track.displayName}) did not finish all 4 trucks in ${Tuning.AI_MAX_HEAT_TIME_SOAK}s: $summaryMsg",
                 engine.isHeatComplete && engine.trucks.all { it.finished },
             )
+
+            val rivalAvg = (1..3).map { engine.trucks[it].finishTime }.average().toFloat()
+            if (heat == 0) heat1RivalAvgSec = rivalAvg
+            if (heat == 8) heat9RivalAvgSec = rivalAvg
         }
+
+        // Same Track 1 (Canyon Blaster) on Heat 1 (early slow pace) vs Heat 9 (mid-late pace + upgrades)
+        assertTrue(
+            "Heat 1 rival average finish ($heat1RivalAvgSec s) must be measurably slower than Heat 9 ($heat9RivalAvgSec s) under real progressive AI pacing",
+            heat1RivalAvgSec > heat9RivalAvgSec + 4.0f,
+        )
+    }
+
+    @Test
+    fun soakTestAppliesRealEarlyHeatSlowPaceToRivalsRatherThanFlatAttractPace() {
+        val engine = RaceEngine()
+        engine.championship.resetNewChampionship()
+        engine.aiControlsPlayerForTest = true
+        engine.startChampionshipHeat(0)
+
+        val maxSteps = (Tuning.AI_MAX_HEAT_TIME_SOAK / Tuning.FIXED_DT).toInt()
+        var steps = 0
+        while (!engine.isHeatComplete && steps < maxSteps) {
+            engine.stepFixed(Tuning.FIXED_DT)
+            steps++
+        }
+        assertTrue("Heat 1 soak must finish", engine.isHeatComplete)
+
+        // Player runs at neutral 1.0x pace with stock Lv0 upgrades while Heat 1 rivals run at 0.74..0.78x pace
+        val playerTime = engine.playerTruck.finishTime
+        val fastestRivalTime = (1..3).minOf { engine.trucks[it].finishTime }
+        assertTrue(
+            "Neutral 1.0x test player ($playerTime s) should finish well ahead of Heat 1 slow rivals ($fastestRivalTime s)",
+            fastestRivalTime > playerTime + 3.0f,
+        )
     }
 }

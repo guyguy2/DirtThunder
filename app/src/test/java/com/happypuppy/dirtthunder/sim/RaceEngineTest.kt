@@ -81,7 +81,9 @@ class RaceEngineTest {
         engine.playerTruck.y = cashPickup.y
         engine.playerTruck.z = 0f
         engine.stepFixed()
-        assertEquals(cashBefore + Tuning.PICKUP_CASH_VALUE, engine.championship.cash)
+        assertEquals(Tuning.PICKUP_CASH_VALUE, engine.playerTruck.cashCollectedThisHeat)
+        assertEquals(cashBefore + Tuning.PICKUP_CASH_VALUE, engine.displayChampionshipCash)
+        assertEquals("Uncommitted pickup cash must not mutate persisted championship cash", cashBefore, engine.championship.cash)
         assertFalse("Collected cash pickup should deactivate", cashPickup.active)
 
         // Move player over nitro pickup
@@ -91,6 +93,12 @@ class RaceEngineTest {
         engine.stepFixed()
         assertEquals(nitroBefore + 1, engine.playerTruck.nitroStock)
         assertFalse("Collected nitro pickup should deactivate", nitroPickup.active)
+
+        // Restarting mid-heat must discard uncommitted pickup cash and restore pre-heat nitro
+        engine.startChampionshipHeat(0)
+        assertEquals(cashBefore, engine.championship.cash)
+        assertEquals(0, engine.playerTruck.cashCollectedThisHeat)
+        assertEquals(nitroBefore, engine.playerTruck.nitroStock)
     }
 
     @Test
@@ -112,7 +120,116 @@ class RaceEngineTest {
         assertNotNull(summary)
         assertEquals(4, summary!!.standings.size)
         assertTrue("Payout must be >= 4th place consolation", summary.podiumPayout >= Tuning.PODIUM_PAYOUTS[3])
-        assertTrue("Championship cash should increase", engine.championship.cash >= cashBefore + Tuning.PODIUM_PAYOUTS[3])
-        assertTrue("Player points must increase", engine.championship.totalPoints[0] >= Tuning.CHAMPIONSHIP_POINTS[3])
+        assertEquals("Championship cash waits for commit", cashBefore, engine.championship.cash)
+        assertEquals("Points wait for commit", 0, engine.championship.totalPoints[0])
+
+        assertTrue(engine.advanceChampionshipHeat())
+        assertEquals(cashBefore + summary.podiumPayout + summary.pickupCashBonus, engine.championship.cash)
+        assertEquals(summary.pointsEarned, engine.championship.totalPoints[0])
+        assertFalse("Commit must be idempotent (no double-award)", engine.commitChampionshipHeatResult())
+    }
+
+    @Test
+    fun retryAfterChampionshipHeatDoesNotDoubleAwardCashOrPoints() {
+        val engine = RaceEngine()
+        engine.championship.resetNewChampionship()
+        engine.aiControlsPlayerForTest = true
+        engine.startChampionshipHeat(0)
+
+        val cashBefore = engine.championship.cash
+        val nitroBefore = engine.championship.nitroStock
+        var steps = 0
+        while (!engine.isHeatComplete && steps < 60 * 120) {
+            engine.stepFixed()
+            steps++
+        }
+        assertTrue("Heat should finish within 120s", engine.isHeatComplete)
+        val firstSummary = engine.lastSummary!!
+
+        // Before committing via advanceChampionshipHeat(), persisted championship state must remain untouched
+        assertEquals("Cash must not commit before player advances past HEAT_RESULT", cashBefore, engine.championship.cash)
+        assertEquals("Points must not commit before player advances past HEAT_RESULT", 0, engine.championship.totalPoints[0])
+
+        // Simulate RETRY from HEAT_RESULT
+        engine.startChampionshipHeat(0)
+        assertEquals("RETRY must preserve pre-heat cash", cashBefore, engine.championship.cash)
+        assertEquals("RETRY must preserve pre-heat nitro stock", nitroBefore, engine.playerTruck.nitroStock)
+        assertEquals("RETRY must keep points at 0", 0, engine.championship.totalPoints[0])
+
+        steps = 0
+        while (!engine.isHeatComplete && steps < 60 * 120) {
+            engine.stepFixed()
+            steps++
+        }
+        val secondSummary = engine.lastSummary!!
+        assertTrue("Championship should advance to heat 2", engine.advanceChampionshipHeat())
+        assertEquals(1, engine.championship.currentHeatIndex)
+        assertEquals(
+            cashBefore + secondSummary.podiumPayout + secondSummary.pickupCashBonus,
+            engine.championship.cash,
+        )
+        assertEquals(secondSummary.pointsEarned, engine.championship.totalPoints[0])
+        assertTrue(firstSummary.podiumPayout >= Tuning.PODIUM_PAYOUTS[3])
+    }
+
+    @Test
+    fun attractModeEventGateSuppressesAllAudioHapticPopupCallbacks() {
+        var feedbackCalls = 0
+        var ambientCalls = 0
+        val engine = RaceEngine()
+        engine.eventListener = RaceEventGate(
+            isAttractMode = { engine.mode == GameMode.ATTRACT },
+            activeFeedback = object : RaceEventListener {
+                override fun onCountdownTick(number: Int) { feedbackCalls++ }
+                override fun onRaceGo() { feedbackCalls++ }
+                override fun onNitroBoost(truck: TruckState) { feedbackCalls++ }
+                override fun onJumpLaunch(truck: TruckState) { feedbackCalls++ }
+                override fun onLand(truck: TruckState, hardLanding: Boolean) { feedbackCalls++ }
+                override fun onMudSplash(truck: TruckState) { feedbackCalls++ }
+                override fun onWaterSplash(truck: TruckState) { feedbackCalls++ }
+                override fun onTruckBump(x: Float, y: Float, intensity: Float, involvesPlayer: Boolean) { feedbackCalls++ }
+                override fun onTireBounce(x: Float, y: Float, involvesPlayer: Boolean) { feedbackCalls++ }
+                override fun onPickupCollected(truck: TruckState, type: PickupType, x: Float, y: Float) { feedbackCalls++ }
+                override fun onLapComplete(truck: TruckState, newLap: Int, isFinalLap: Boolean) { feedbackCalls++ }
+                override fun onHeatFinished(playerPosition: Int, payout: Int, points: Int) { feedbackCalls++ }
+            },
+            ambientParticles = object : RaceEventListener {
+                override fun onLand(truck: TruckState, hardLanding: Boolean) { ambientCalls++ }
+                override fun onMudSplash(truck: TruckState) { ambientCalls++ }
+                override fun onWaterSplash(truck: TruckState) { ambientCalls++ }
+                override fun onTruckBump(x: Float, y: Float, intensity: Float, involvesPlayer: Boolean) { ambientCalls++ }
+                override fun onTireBounce(x: Float, y: Float, involvesPlayer: Boolean) { ambientCalls++ }
+            },
+        )
+
+        engine.startAttractRace(0)
+        repeat(60 * 20) { engine.stepFixed() }
+        assertEquals("Attract mode must fire zero player-facing audio/haptic/popup events", 0, feedbackCalls)
+        assertTrue("Attract mode should still allow ambient dust/splash/spark particles", ambientCalls > 0)
+
+        // Switching to real Championship mode must restore full feedback callbacks
+        engine.startChampionshipHeat(0)
+        repeat(180) { engine.stepFixed() }
+        assertTrue("Championship countdown/GO must deliver active feedback events", feedbackCalls >= 4)
+    }
+
+    @Test
+    fun track3ShortcutAntiCheatRejectsSkippingEarlyCheckpoints() {
+        val engine = RaceEngine()
+        engine.startQuickRace(2, reversed = false)
+        while (engine.isCountdownActive) engine.stepFixed()
+
+        val t = engine.playerTruck
+        // Jump straight from start line to Track 3 shortcut midpoint without hitting CP 1..2
+        val scMid = engine.track.definition.shortcuts.first().points[2]
+        t.x = scMid.x
+        t.y = scMid.y
+        t.vx = 0f
+        t.vy = 0f
+        engine.playerBrakeHeld = true
+        engine.stepFixed()
+
+        assertEquals("Shortcut bridge must not advance past CP 1..2 if skipped", 1, t.nextCheckpointIdx)
+        assertEquals(0, t.checkpointsPassedInLap)
     }
 }

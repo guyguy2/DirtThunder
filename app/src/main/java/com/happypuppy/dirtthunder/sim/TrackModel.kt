@@ -42,6 +42,7 @@ data class JumpRampDef(
     val halfWidth: Float,
     val launchAngleRad: Float,
     val power: Float = 1.0f,
+    val flipWhenReversed: Boolean = true,
 )
 
 data class TireStackDef(
@@ -53,6 +54,19 @@ data class TireStackDef(
 data class ShortcutDef(
     val points: List<Vec2f>,
     val halfWidth: Float,
+)
+
+/**
+ * Baked checkpoint bridge for a legal track shortcut branch so taking the shortcut
+ * advances skipped main-loop checkpoints cleanly without permitting start/finish skips.
+ */
+data class ShortcutCheckpointBridge(
+    val triggerX: Float,
+    val triggerY: Float,
+    val triggerRadius: Float,
+    val firstBypassCp: Int,
+    val lastBypassCp: Int,
+    val exitCp: Int,
 )
 
 data class DirtMoundDef(
@@ -107,6 +121,7 @@ class BakedTrack(
     val waypoints: Array<Vec2f>,
     val waypointTangents: Array<Vec2f>,
     val checkpoints: IntArray,
+    val shortcutBridges: Array<ShortcutCheckpointBridge>,
     val ramps: Array<JumpRampDef>,
     val tireStacks: Array<TireStackDef>,
     val pickupAnchors: Array<Vec2f>,
@@ -174,12 +189,44 @@ class BakedTrack(
             }
 
             val bakedRamps = def.ramps.map { r ->
-                if (reversed) {
+                if (reversed && r.flipWhenReversed) {
                     r.copy(launchAngleRad = normalizeAngle(r.launchAngleRad + PI.toFloat()))
                 } else {
                     r
                 }
             }.toTypedArray()
+
+            // Bake legal shortcut checkpoint bridges (never bypassing start/finish CP 0)
+            val shortcutBridges = ArrayList<ShortcutCheckpointBridge>(def.shortcuts.size)
+            for (sc in def.shortcuts) {
+                if (sc.points.size < 2) continue
+                val wpA = nearestWaypointIndex(waypoints, sc.points.first())
+                val wpB = nearestWaypointIndex(waypoints, sc.points.last())
+                val entryWp = min(wpA, wpB)
+                val exitWp = max(wpA, wpB)
+                var firstCp = Int.MAX_VALUE
+                var lastCp = -1
+                for (c in 1 until CHECKPOINT_COUNT - 1) {
+                    val cpWp = checkpoints[c]
+                    if (cpWp in entryWp..exitWp) {
+                        if (c < firstCp) firstCp = c
+                        if (c > lastCp) lastCp = c
+                    }
+                }
+                if (lastCp >= firstCp && lastCp + 1 < CHECKPOINT_COUNT) {
+                    val mid = sc.points[sc.points.size / 2]
+                    shortcutBridges.add(
+                        ShortcutCheckpointBridge(
+                            triggerX = mid.x,
+                            triggerY = mid.y,
+                            triggerRadius = sc.halfWidth + 24f,
+                            firstBypassCp = firstCp,
+                            lastBypassCp = lastCp,
+                            exitCp = lastCp + 1,
+                        ),
+                    )
+                }
+            }
 
             // Pre-sample shortcut polylines into segments for distance checks
             val shortcutPolylines = def.shortcuts.map { sc ->
@@ -356,6 +403,7 @@ class BakedTrack(
                 waypoints = waypoints,
                 waypointTangents = tangents,
                 checkpoints = checkpoints,
+                shortcutBridges = shortcutBridges.toTypedArray(),
                 ramps = bakedRamps,
                 tireStacks = def.tireStacks.toTypedArray(),
                 pickupAnchors = anchors,
@@ -498,5 +546,21 @@ class BakedTrack(
         }
 
         fun headingFromVector(dx: Float, dy: Float): Float = atan2(dy.toDouble(), dx.toDouble()).toFloat()
+
+        private fun nearestWaypointIndex(waypoints: Array<Vec2f>, pt: Vec2f): Int {
+            var bestIdx = 0
+            var bestD2 = Float.MAX_VALUE
+            for (i in waypoints.indices) {
+                val wp = waypoints[i]
+                val dx = wp.x - pt.x
+                val dy = wp.y - pt.y
+                val d2 = dx * dx + dy * dy
+                if (d2 < bestD2) {
+                    bestD2 = d2
+                    bestIdx = i
+                }
+            }
+            return bestIdx
+        }
     }
 }

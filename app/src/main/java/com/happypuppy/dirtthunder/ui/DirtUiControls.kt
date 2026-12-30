@@ -41,6 +41,12 @@ data class UiControlSpec(
     val rect: HitRect,
 )
 
+data class HudTopBarLayout(
+    val leftPill: HitRect,
+    val centerPill: HitRect,
+    val controls: List<UiControlSpec>,
+)
+
 object DirtUiControls {
     const val MIN_TOUCH_TARGET = 48f
     const val MIN_GAP = 8f
@@ -56,10 +62,58 @@ object DirtUiControls {
         )
     }
 
-    fun titleCardRect(): HitRect = HitRect(250f, 86f, 460f, 368f)
+    /**
+     * Responsive top HUD bar layout guaranteeing >= 10 virtual units separation between
+     * [leftPill], [centerPill], and right-aligned icon controls across 16:9, 20:9, and display cutouts.
+     */
+    fun hudTopBarLayout(
+        worldLeft: Float = 0f,
+        worldRight: Float = 960f,
+        worldTop: Float = 540f,
+        leftInset: Float = 0f,
+        rightInset: Float = 0f,
+        topInset: Float = 0f,
+    ): HudTopBarLayout {
+        val controls = hudControls(worldRight, worldTop, rightInset, topInset)
+        val muteLeft = controls[0].rect.x
+        val topY = worldTop - topInset - 54f
+        val safeLeft = worldLeft + leftInset + 14f
+        val gap = 10f
+        val available = (muteLeft - gap) - safeLeft
+        val leftW = minOf(304f, (available - gap) * 0.50f).coerceAtLeast(220f)
+        val centerW = minOf(280f, available - leftW - gap).coerceAtLeast(200f)
+        val leftPill = HitRect(safeLeft, topY, leftW, 46f)
+        val minCenterX = leftPill.right + gap
+        val maxCenterX = (muteLeft - gap - centerW).coerceAtLeast(minCenterX)
+        val centerX = (480f - centerW * 0.5f).coerceIn(minCenterX, maxCenterX)
+        val centerPill = HitRect(centerX, topY, centerW, 46f)
+        return HudTopBarLayout(leftPill, centerPill, controls)
+    }
 
-    fun titleControls(): List<UiControlSpec> {
-        val card = titleCardRect()
+    private val TITLE_CARD = HitRect(250f, 86f, 460f, 368f)
+    private val TITLE_CONTROLS: List<UiControlSpec> = buildTitleControls()
+    private val PAUSE_CARD = HitRect(270f, 108f, 420f, 324f)
+    private val PAUSE_CONTROLS: List<UiControlSpec> = buildPauseControls()
+    private val SPEED_SHOP_CARD = HitRect(56f, 34f, 848f, 472f)
+    private val SPEED_SHOP_CONTROLS: List<UiControlSpec> = buildSpeedShopControls()
+    private val SETTINGS_CARD = HitRect(120f, 38f, 720f, 464f)
+    private val SETTINGS_CONTROLS_DEFAULT: List<UiControlSpec> = buildSettingsControls(false)
+    private val SETTINGS_CONTROLS_CONFIRM: List<UiControlSpec> = buildSettingsControls(true)
+    private val ABOUT_CARD = HitRect(210f, 52f, 540f, 436f)
+    private val ABOUT_CONTROLS: List<UiControlSpec> = buildAboutControls()
+    private val QUICK_RACE_CARD = HitRect(64f, 34f, 832f, 472f)
+    private val QUICK_RACE_CONTROLS: List<UiControlSpec> = buildQuickRaceControls()
+    private val HEAT_RESULT_CARD = HitRect(210f, 54f, 540f, 432f)
+    private val HEAT_RESULT_CONTROLS: List<UiControlSpec> = buildHeatResultControls()
+    private val CHAMPIONSHIP_WIN_CARD = HitRect(220f, 68f, 520f, 404f)
+    private val CHAMPIONSHIP_WIN_CONTROLS: List<UiControlSpec> = buildChampionshipWinControls()
+
+    fun titleCardRect(): HitRect = TITLE_CARD
+
+    fun titleControls(): List<UiControlSpec> = TITLE_CONTROLS
+
+    private fun buildTitleControls(): List<UiControlSpec> {
+        val card = TITLE_CARD
         val ctaW = 360f
         val ctaX = card.centerX - ctaW * 0.5f
         val iconY = card.y + 22f
@@ -76,10 +130,12 @@ object DirtUiControls {
         )
     }
 
-    fun pauseCardRect(): HitRect = HitRect(270f, 108f, 420f, 324f)
+    fun pauseCardRect(): HitRect = PAUSE_CARD
 
-    fun pauseControls(): List<UiControlSpec> {
-        val card = pauseCardRect()
+    fun pauseControls(): List<UiControlSpec> = PAUSE_CONTROLS
+
+    private fun buildPauseControls(): List<UiControlSpec> {
+        val card = PAUSE_CARD
         val btnW = 340f
         val bx = card.centerX - btnW * 0.5f
         return listOf(
@@ -90,10 +146,12 @@ object DirtUiControls {
         )
     }
 
-    fun speedShopCardRect(): HitRect = HitRect(56f, 34f, 848f, 472f)
+    fun speedShopCardRect(): HitRect = SPEED_SHOP_CARD
 
-    fun speedShopControls(): List<UiControlSpec> {
-        val card = speedShopCardRect()
+    fun speedShopControls(): List<UiControlSpec> = SPEED_SHOP_CONTROLS
+
+    private fun buildSpeedShopControls(): List<UiControlSpec> {
+        val card = SPEED_SHOP_CARD
         val out = ArrayList<UiControlSpec>(7)
         val tileW = 148f
         val tileH = 192f
@@ -132,10 +190,13 @@ object DirtUiControls {
         return out
     }
 
-    fun settingsCardRect(): HitRect = HitRect(120f, 38f, 720f, 464f)
+    fun settingsCardRect(): HitRect = SETTINGS_CARD
 
-    fun settingsControls(confirmResetVisible: Boolean = false): List<UiControlSpec> {
-        val card = settingsCardRect()
+    fun settingsControls(confirmResetVisible: Boolean = false): List<UiControlSpec> =
+        if (confirmResetVisible) SETTINGS_CONTROLS_CONFIRM else SETTINGS_CONTROLS_DEFAULT
+
+    private fun buildSettingsControls(confirmResetVisible: Boolean): List<UiControlSpec> {
+        val card = SETTINGS_CARD
         val close = UiControlSpec(
             id = "settings_close",
             contentDescription = "Close Settings",
@@ -167,10 +228,12 @@ object DirtUiControls {
         )
     }
 
-    fun aboutCardRect(): HitRect = HitRect(210f, 52f, 540f, 436f)
+    fun aboutCardRect(): HitRect = ABOUT_CARD
 
-    fun aboutControls(): List<UiControlSpec> {
-        val card = aboutCardRect()
+    fun aboutControls(): List<UiControlSpec> = ABOUT_CONTROLS
+
+    private fun buildAboutControls(): List<UiControlSpec> {
+        val card = ABOUT_CARD
         val btnW = 224f
         return listOf(
             UiControlSpec("about_close", "Close About", ControlTier.TIER1_ICON_ONLY, HitRect(card.right - 64f, card.top - 62f, 48f, 48f)),
@@ -179,10 +242,12 @@ object DirtUiControls {
         )
     }
 
-    fun quickRaceCardRect(): HitRect = HitRect(64f, 34f, 832f, 472f)
+    fun quickRaceCardRect(): HitRect = QUICK_RACE_CARD
 
-    fun quickRaceControls(): List<UiControlSpec> {
-        val card = quickRaceCardRect()
+    fun quickRaceControls(): List<UiControlSpec> = QUICK_RACE_CONTROLS
+
+    private fun buildQuickRaceControls(): List<UiControlSpec> {
+        val card = QUICK_RACE_CARD
         val out = ArrayList<UiControlSpec>(11)
         out.add(
             UiControlSpec("quick_close", "Back to Title", ControlTier.TIER1_ICON_ONLY, HitRect(card.right - 64f, card.top - 62f, 48f, 48f)),
@@ -218,20 +283,24 @@ object DirtUiControls {
         return out
     }
 
-    fun heatResultCardRect(): HitRect = HitRect(210f, 54f, 540f, 432f)
+    fun heatResultCardRect(): HitRect = HEAT_RESULT_CARD
 
-    fun heatResultControls(): List<UiControlSpec> {
-        val card = heatResultCardRect()
+    fun heatResultControls(): List<UiControlSpec> = HEAT_RESULT_CONTROLS
+
+    private fun buildHeatResultControls(): List<UiControlSpec> {
+        val card = HEAT_RESULT_CARD
         return listOf(
             UiControlSpec("result_retry", "Retry this heat", ControlTier.TIER3_TEXT_CTA, HitRect(card.x + 36f, card.y + 26f, 180f, 52f)),
             UiControlSpec("result_next", "Proceed to Speed Shop or Next", ControlTier.TIER3_TEXT_CTA, HitRect(card.right - 284f, card.y + 26f, 248f, 52f)),
         )
     }
 
-    fun championshipWinCardRect(): HitRect = HitRect(220f, 68f, 520f, 404f)
+    fun championshipWinCardRect(): HitRect = CHAMPIONSHIP_WIN_CARD
 
-    fun championshipWinControls(): List<UiControlSpec> {
-        val card = championshipWinCardRect()
+    fun championshipWinControls(): List<UiControlSpec> = CHAMPIONSHIP_WIN_CONTROLS
+
+    private fun buildChampionshipWinControls(): List<UiControlSpec> {
+        val card = CHAMPIONSHIP_WIN_CARD
         return listOf(
             UiControlSpec("win_new", "Start New Championship", ControlTier.TIER3_TEXT_CTA, HitRect(card.x + 36f, card.y + 28f, 224f, 52f)),
             UiControlSpec("win_menu", "Return to Main Menu", ControlTier.TIER3_TEXT_CTA, HitRect(card.right - 224f, card.y + 28f, 188f, 52f)),

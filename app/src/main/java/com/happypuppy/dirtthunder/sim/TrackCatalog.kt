@@ -209,8 +209,8 @@ object TrackCatalog {
                 MogulStripDef(x = 670f, y = 122f, halfLen = 40f, halfWidth = 24f, angleRad = 0f),
             ),
             ramps = listOf(
-                JumpRampDef(x = 576f, y = 278f, halfLen = 20f, halfWidth = 22f, launchAngleRad = PI.toFloat(), power = 1.15f),
-                JumpRampDef(x = 384f, y = 278f, halfLen = 20f, halfWidth = 22f, launchAngleRad = 0f, power = 1.15f),
+                JumpRampDef(x = 576f, y = 278f, halfLen = 20f, halfWidth = 22f, launchAngleRad = PI.toFloat(), power = 1.15f, flipWhenReversed = false),
+                JumpRampDef(x = 384f, y = 278f, halfLen = 20f, halfWidth = 22f, launchAngleRad = 0f, power = 1.15f, flipWhenReversed = false),
                 JumpRampDef(x = 548f, y = 120f, halfLen = 22f, halfWidth = 28f, launchAngleRad = 0f, power = 1.0f),
             ),
             tireStacks = listOf(

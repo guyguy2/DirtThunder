@@ -27,6 +27,7 @@ import com.happypuppy.dirtthunder.sim.GameMode
 import com.happypuppy.dirtthunder.sim.GamePhase
 import com.happypuppy.dirtthunder.sim.PickupType
 import com.happypuppy.dirtthunder.sim.RaceEngine
+import com.happypuppy.dirtthunder.sim.RaceEventGate
 import com.happypuppy.dirtthunder.sim.RaceEventListener
 import com.happypuppy.dirtthunder.sim.SpeedShop
 import com.happypuppy.dirtthunder.sim.SteeringMode
@@ -35,6 +36,7 @@ import com.happypuppy.dirtthunder.sim.Tuning
 import com.happypuppy.dirtthunder.sim.UpgradeStat
 import com.happypuppy.dirtthunder.ui.DirtUiControls
 import com.happypuppy.dirtthunder.ui.HudRenderer
+import com.happypuppy.dirtthunder.ui.ModalReturnTracker
 import com.happypuppy.dirtthunder.ui.OverlayRenderer
 import com.happypuppy.dirtthunder.ui.StartupSplashController
 import kotlin.math.cos
@@ -65,10 +67,32 @@ class DirtThunderGdxGame(
     private lateinit var overlayRenderer: OverlayRenderer
 
     private var phase: GamePhase = GamePhase.INTRO
-    private var previousPhaseBeforeModal: GamePhase = GamePhase.TITLE
+    private val modalReturns = ModalReturnTracker()
     private var selectedQuickTrack: Int = 0
     private var quickReversed: Boolean = false
     private var confirmResetVisible: Boolean = false
+
+    private val attractAmbientParticles = object : RaceEventListener {
+        override fun onLand(truck: TruckState, hardLanding: Boolean) {
+            particles.spawnBurst(ParticleKind.DUST, truck.x, truck.y, 0f, 0f, if (hardLanding) 10 else 5)
+        }
+
+        override fun onMudSplash(truck: TruckState) {
+            particles.spawnBurst(ParticleKind.MUD, truck.x, truck.y, -truck.vx * 0.25f, -truck.vy * 0.25f, 7)
+        }
+
+        override fun onWaterSplash(truck: TruckState) {
+            particles.spawnBurst(ParticleKind.WATER, truck.x, truck.y, -truck.vx * 0.25f, -truck.vy * 0.25f, 8)
+        }
+
+        override fun onTruckBump(x: Float, y: Float, intensity: Float, involvesPlayer: Boolean) {
+            particles.spawnBurst(ParticleKind.SPARK, x, y, 0f, 0f, 8)
+        }
+
+        override fun onTireBounce(x: Float, y: Float, involvesPlayer: Boolean) {
+            particles.spawnBurst(ParticleKind.SPARK, x, y, 0f, 0f, 4)
+        }
+    }
 
     private val scratchTouch = Vector3()
     private val scratchInsetsPx = FloatArray(4)
@@ -110,7 +134,12 @@ class DirtThunderGdxGame(
         sprites.load()
         audio.load()
 
-        engine = RaceEngine(eventListener = this)
+        engine = RaceEngine()
+        engine.eventListener = RaceEventGate(
+            isAttractMode = { engine.mode == GameMode.ATTRACT },
+            activeFeedback = this,
+            ambientParticles = attractAmbientParticles,
+        )
         save.loadAll(engine.championship, bridge.systemReducedMotionProvider())
         audio.soundEnabled = save.settings.soundEnabled
         audio.musicEnabled = save.settings.musicEnabled
@@ -175,7 +204,7 @@ class DirtThunderGdxGame(
         val topY = camera.position.y + viewport.worldHeight * 0.5f
 
         touchControls.updateLayout(worldLeftInset, worldRightInset, worldBottomInset, leftX, rightX, bottomY)
-        hudRenderer.updateLayout(rightX, topY, worldRightInset, worldTopInset)
+        hudRenderer.updateLayout(leftX, rightX, topY, worldLeftInset, worldRightInset, worldTopInset)
     }
 
     override fun render() {
@@ -259,6 +288,7 @@ class DirtThunderGdxGame(
         val showArena = phase != GamePhase.INTRO || splash.isRevealingUnderlying
         if (showArena) {
             if (raceRenderer3D.isReady) {
+                postFx.ensureFbos(backW, backH)
                 raceRenderer3D.updateCamera(backW, backH, shakeOffX, shakeOffY)
                 if (postFx.isReady) {
                     postFx.beginScene()
@@ -411,10 +441,10 @@ class DirtThunderGdxGame(
                 if (confirmResetVisible) {
                     confirmResetVisible = false
                 } else {
-                    phase = previousPhaseBeforeModal
+                    phase = modalReturns.closeSettings()
                 }
             }
-            GamePhase.ABOUT -> phase = previousPhaseBeforeModal
+            GamePhase.ABOUT -> phase = modalReturns.closeAbout()
             GamePhase.QUICK_RACE_SELECT, GamePhase.SPEED_SHOP, GamePhase.CHAMPIONSHIP_WIN -> enterPhase(GamePhase.TITLE)
             GamePhase.HEAT_RESULT -> enterPhase(GamePhase.TITLE)
             GamePhase.TITLE -> bridge.onExitApp()
@@ -425,10 +455,13 @@ class DirtThunderGdxGame(
         if (phase == GamePhase.RACING || phase == GamePhase.COUNTDOWN) {
             enterPhase(GamePhase.PAUSED)
         }
+        postFx.releaseFbos()
         audio.pauseAll()
     }
 
     override fun resume() {
+        raceRenderer3D.invalidateTrackTextureIfLost()
+        raceRenderer.invalidateTrackTextureIfLost()
         audio.resumeMusicIfAllowed()
     }
 
@@ -523,9 +556,6 @@ class DirtThunderGdxGame(
         val bestLap = engine.playerTruck.bestLapTime
         if (bestLap < Float.MAX_VALUE * 0.5f) {
             save.recordBestLap(engine.track.definition.index, bestLap)
-        }
-        if (engine.mode == GameMode.CHAMPIONSHIP) {
-            save.saveChampionship(engine.championship)
         }
         enterPhase(GamePhase.HEAT_RESULT)
     }
@@ -624,12 +654,10 @@ class DirtThunderGdxGame(
                             enterPhase(GamePhase.QUICK_RACE_SELECT)
                         }
                         "title_settings" -> {
-                            previousPhaseBeforeModal = GamePhase.TITLE
-                            enterPhase(GamePhase.SETTINGS)
+                            enterPhase(modalReturns.openSettings(GamePhase.TITLE))
                         }
                         "title_about" -> {
-                            previousPhaseBeforeModal = GamePhase.TITLE
-                            enterPhase(GamePhase.ABOUT)
+                            enterPhase(modalReturns.openAbout(GamePhase.TITLE))
                         }
                     }
                     return
@@ -673,8 +701,7 @@ class DirtThunderGdxGame(
                             enterPhase(GamePhase.COUNTDOWN)
                         }
                         "pause_settings" -> {
-                            previousPhaseBeforeModal = GamePhase.PAUSED
-                            enterPhase(GamePhase.SETTINGS)
+                            enterPhase(modalReturns.openSettings(GamePhase.PAUSED))
                         }
                         "pause_menu" -> enterPhase(GamePhase.TITLE)
                     }
@@ -762,7 +789,7 @@ class DirtThunderGdxGame(
                     when (c.id) {
                         "settings_close" -> {
                             confirmResetVisible = false
-                            phase = previousPhaseBeforeModal
+                            phase = modalReturns.closeSettings()
                         }
                         "settings_sound" -> {
                             save.settings.soundEnabled = !save.settings.soundEnabled
@@ -791,8 +818,7 @@ class DirtThunderGdxGame(
                             save.saveSettings()
                         }
                         "settings_about" -> {
-                            previousPhaseBeforeModal = GamePhase.SETTINGS
-                            phase = GamePhase.ABOUT
+                            phase = modalReturns.openAbout(GamePhase.SETTINGS)
                         }
                         "settings_privacy" -> bridge.onOpenPrivacyPolicy()
                         "settings_rate" -> bridge.onRateApp()
@@ -801,6 +827,7 @@ class DirtThunderGdxGame(
                         "settings_reset_confirm" -> {
                             save.clearAllProgress(engine.championship)
                             confirmResetVisible = false
+                            modalReturns.reset()
                             selectedQuickTrack = 0
                             enterPhase(GamePhase.TITLE)
                         }
@@ -813,7 +840,7 @@ class DirtThunderGdxGame(
                     if (!c.rect.contains(wx, wy)) continue
                     tapHaptic()
                     when (c.id) {
-                        "about_close" -> phase = previousPhaseBeforeModal
+                        "about_close" -> phase = modalReturns.closeAbout()
                         "about_privacy" -> bridge.onOpenPrivacyPolicy()
                         "about_rate" -> bridge.onRateApp()
                     }

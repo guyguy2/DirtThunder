@@ -107,4 +107,23 @@ class R8AndEdgeToEdgeGuardTest {
             releaseBlock.contains("""signingConfigs.getByName("debug")"""),
         )
     }
+
+    @Test
+    fun simPackageHasZeroAndroidOrLibGdxImports() {
+        val simDir = appFile("src/main/java/com/happypuppy/dirtthunder/sim")
+        assertTrue("Missing sim dir ${simDir.path}", simDir.isDirectory)
+        val files = simDir.listFiles { f -> f.extension == "kt" } ?: emptyArray()
+        assertTrue("sim/ should contain Kotlin files", files.isNotEmpty())
+        for (file in files) {
+            val text = file.readText()
+            assertFalse(
+                "sim/${file.name} must not import android.*",
+                text.contains("import android."),
+            )
+            assertFalse(
+                "sim/${file.name} must not import com.badlogic.gdx.*",
+                text.contains("import com.badlogic.gdx."),
+            )
+        }
+    }
 }

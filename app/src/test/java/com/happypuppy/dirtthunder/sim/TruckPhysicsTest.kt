@@ -139,4 +139,41 @@ class TruckPhysicsTest {
         assertFalse("Truck state must never be NaN", AiDriver.isNaNState(t))
         assertTrue("Glancing wall collision should retain speed (${t.speed()})", t.speed() > 40f)
     }
+
+    @Test
+    fun humanPlayerAntiStuckAimsAlongLocalTrackNotStartLine() {
+        val engine = RaceEngine()
+        engine.startChampionshipHeat(0)
+        while (engine.isCountdownActive) engine.stepFixed()
+
+        val wp45 = engine.track.waypoints[45]
+        val wp47 = engine.track.waypoints[47]
+        val t = engine.playerTruck
+        t.x = wp45.x
+        t.y = wp45.y
+        t.headingRad = 0f
+
+        // Simulate truck pinned stationary near waypoints[45] until anti-stuck triggers (~1.35s)
+        var recovered = false
+        for (step in 0 until 100) {
+            t.x = wp45.x
+            t.y = wp45.y
+            t.vx = 0f
+            t.vy = 0f
+            engine.playerBrakeHeld = false
+            engine.stepFixed()
+            if (t.speed() >= 60f) {
+                recovered = true
+                break
+            }
+        }
+
+        assertTrue("Anti-stuck recovery should trigger when pinned stationary", recovered)
+        val expectedAngle = kotlin.math.atan2((wp47.y - wp45.y).toDouble(), (wp47.x - wp45.x).toDouble()).toFloat()
+        val angleDiff = kotlin.math.abs(BakedTrack.normalizeAngle(t.headingRad - expectedAngle))
+        assertTrue(
+            "Anti-stuck should aim at local waypoints[47] (expected=$expectedAngle, actual=${t.headingRad}, aiWp=${t.aiWaypointIdx})",
+            angleDiff < 0.25f,
+        )
+    }
 }
