@@ -10,17 +10,18 @@ import kotlin.math.abs
  * Multi-touch pointerId-isolated touch control manager in virtual world coordinates (960x540).
  *
  * Supports:
- * - Default mode: Auto-accelerate + Left/Right relative steering buttons with thumb-roll priority
+ * - Default mode: Auto-accelerate + split bottom-left Left and bottom-right Right steering buttons
  * - Settings toggle mode: Virtual Steering Wheel with 12% deadzone and smooth [-1, 1] clamping
- * - Bottom-right primary NITRO burst + secondary BRAKE/DRIFT tap
+ * - Primary NITRO burst + secondary BRAKE/DRIFT tap (offset beside Right button in BUTTONS mode,
+ *   or flush to the right safe edge in WHEEL mode)
  * - Optional keyboard mirror for desktop/emulator quick testing
  */
 class TouchControlController {
-    var leftButtonRect: HitRect = HitRect(20f, 16f, 88f, 88f)
-    var rightButtonRect: HitRect = HitRect(120f, 16f, 88f, 88f)
-    var wheelRect: HitRect = HitRect(24f, 14f, 128f, 128f)
-    var brakeButtonRect: HitRect = HitRect(764f, 20f, 72f, 72f)
-    var nitroButtonRect: HitRect = HitRect(848f, 16f, 88f, 88f)
+    var leftButtonRect: HitRect = HitRect(SIDE_MARGIN, BOTTOM_MARGIN, STEER_SIZE, STEER_SIZE)
+    var rightButtonRect: HitRect = HitRect(960f - SIDE_MARGIN - STEER_SIZE, BOTTOM_MARGIN, STEER_SIZE, STEER_SIZE)
+    var wheelRect: HitRect = HitRect(SIDE_MARGIN + 4f, BOTTOM_MARGIN - 2f, WHEEL_SIZE, WHEEL_SIZE)
+    var brakeButtonRect: HitRect = HitRect(960f - SIDE_MARGIN - STEER_SIZE - CONTROL_GAP - NITRO_SIZE - CONTROL_GAP - BRAKE_SIZE, BOTTOM_MARGIN + 8f, BRAKE_SIZE, BRAKE_SIZE)
+    var nitroButtonRect: HitRect = HitRect(960f - SIDE_MARGIN - STEER_SIZE - CONTROL_GAP - NITRO_SIZE, BOTTOM_MARGIN, NITRO_SIZE, NITRO_SIZE)
 
     // Multi-touch pointer tracking (max 8 pointers, zero alloc)
     private var leftPointerId: Int = -1
@@ -46,17 +47,27 @@ class TouchControlController {
     var wheelAngleDeg: Float = 0f
         private set
 
-    fun updateLayout(leftInset: Float, rightInset: Float, bottomInset: Float, worldLeft: Float, worldRight: Float, worldBottom: Float) {
-        val safeLeft = worldLeft + leftInset + 18f
-        val safeRight = worldRight - rightInset - 18f
-        val safeBottom = worldBottom + bottomInset + 14f
+    fun updateLayout(
+        leftInset: Float,
+        rightInset: Float,
+        bottomInset: Float,
+        worldLeft: Float,
+        worldRight: Float,
+        worldBottom: Float,
+        mode: SteeringMode = SteeringMode.BUTTONS,
+    ) {
+        val safeLeft = worldLeft + leftInset + SIDE_MARGIN
+        val safeRight = worldRight - rightInset - SIDE_MARGIN
+        val safeBottom = worldBottom + bottomInset + BOTTOM_MARGIN
 
-        leftButtonRect = HitRect(safeLeft, safeBottom, 88f, 88f)
-        rightButtonRect = HitRect(safeLeft + 100f, safeBottom, 88f, 88f)
-        wheelRect = HitRect(safeLeft + 4f, safeBottom - 2f, 124f, 124f)
+        leftButtonRect = HitRect(safeLeft, safeBottom, STEER_SIZE, STEER_SIZE)
+        rightButtonRect = HitRect(safeRight - STEER_SIZE, safeBottom, STEER_SIZE, STEER_SIZE)
+        wheelRect = HitRect(safeLeft + 4f, safeBottom - 2f, WHEEL_SIZE, WHEEL_SIZE)
 
-        nitroButtonRect = HitRect(safeRight - 88f, safeBottom, 88f, 88f)
-        brakeButtonRect = HitRect(safeRight - 88f - 12f - 72f, safeBottom + 8f, 72f, 72f)
+        val nitroRight = if (mode == SteeringMode.WHEEL) safeRight else rightButtonRect.x - CONTROL_GAP
+        val nitroX = nitroRight - NITRO_SIZE
+        nitroButtonRect = HitRect(nitroX, safeBottom, NITRO_SIZE, NITRO_SIZE)
+        brakeButtonRect = HitRect(nitroX - CONTROL_GAP - BRAKE_SIZE, safeBottom + 8f, BRAKE_SIZE, BRAKE_SIZE)
     }
 
     fun reset() {
@@ -123,21 +134,10 @@ class TouchControlController {
             if (pointer == wheelPointerId) {
                 updateWheelFromX(wx)
             }
-        } else {
-            // Allow smooth thumb-slide between Left and Right pads on the same pointer!
-            if (pointer == leftPointerId || pointer == rightPointerId) {
-                if (leftButtonRect.contains(wx, wy)) {
-                    leftPointerId = pointer
-                    if (rightPointerId == pointer) rightPointerId = -1
-                    lastSteerWasRight = false
-                } else if (rightButtonRect.contains(wx, wy)) {
-                    rightPointerId = pointer
-                    if (leftPointerId == pointer) leftPointerId = -1
-                    lastSteerWasRight = true
-                }
-                recomputeButtonSteering()
-            }
         }
+        // In BUTTONS mode, Left and Right live on opposite screen edges, so keep each pressed
+        // button strictly latched to its pointerId until touchUp instead of cross-pad sliding
+        // or misfiring adjacent Brake/Nitro buttons.
     }
 
     fun onTouchUp(pointer: Int, mode: SteeringMode) {
@@ -209,5 +209,15 @@ class TouchControlController {
         // Dragging left (negative X) turns counter-clockwise (+1f steeringOutput)
         steeringOutput = (-adjusted).coerceIn(-1f, 1f)
         wheelAngleDeg = adjusted * 85f
+    }
+
+    companion object {
+        const val SIDE_MARGIN = 18f
+        const val BOTTOM_MARGIN = 14f
+        const val CONTROL_GAP = 12f
+        const val STEER_SIZE = 88f
+        const val NITRO_SIZE = 88f
+        const val BRAKE_SIZE = 72f
+        const val WHEEL_SIZE = 124f
     }
 }

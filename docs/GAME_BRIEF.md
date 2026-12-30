@@ -25,7 +25,7 @@ Mark provenance: user choices = unmarked | skipped/"you pick" = *(provisional)* 
 
 **Stack & Orientation:** libGDX 1.14.2 Kotlin (`:app`, Android-first) | Landscape `960x540` virtual viewport (`sensorLandscape`)
 
-**Controls:** Auto-accelerate ON by default; bottom-left Left/Right relative steering zones (optional Virtual Steering Wheel toggle in Settings); bottom-right primary Nitro burst button plus secondary Brake/Drift tap.
+**Controls:** Auto-accelerate ON by default; split bottom-left Left and bottom-right Right steering buttons (optional Virtual Steering Wheel toggle in Settings); bottom-right primary Nitro burst button plus secondary Brake/Drift tap positioned beside the Right button.
 
 **Hooks:**
 1. Entire mud-and-ramp stadium fits on one fixed overhead screen so you read every rival, mud bog, ramp, and spawning pickup at a glance.

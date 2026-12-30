@@ -102,6 +102,7 @@ class DirtThunderGdxGame(
     private var lastInsetBottom = -1f
     private var lastInsetLeft = -1f
     private var lastInsetRight = -1f
+    private var lastSteeringMode: SteeringMode? = null
     private var worldTopInset = 0f
     private var worldBottomInset = 0f
     private var worldLeftInset = 0f
@@ -173,12 +174,14 @@ class DirtThunderGdxGame(
         val screenWInt = Gdx.graphics.width.coerceAtLeast(1)
         val screenHInt = Gdx.graphics.height.coerceAtLeast(1)
         bridge.safeInsetsPxReader(scratchInsetsPx)
+        val activeSteeringMode = save.settings.steeringMode
         if (screenWInt == lastInsetScreenW &&
             screenHInt == lastInsetScreenH &&
             scratchInsetsPx[0] == lastInsetTop &&
             scratchInsetsPx[1] == lastInsetBottom &&
             scratchInsetsPx[2] == lastInsetLeft &&
-            scratchInsetsPx[3] == lastInsetRight
+            scratchInsetsPx[3] == lastInsetRight &&
+            activeSteeringMode == lastSteeringMode
         ) {
             return
         }
@@ -188,6 +191,7 @@ class DirtThunderGdxGame(
         lastInsetBottom = scratchInsetsPx[1]
         lastInsetLeft = scratchInsetsPx[2]
         lastInsetRight = scratchInsetsPx[3]
+        lastSteeringMode = activeSteeringMode
 
         val screenW = screenWInt.toFloat()
         val screenH = screenHInt.toFloat()
@@ -203,7 +207,7 @@ class DirtThunderGdxGame(
         val bottomY = camera.position.y - viewport.worldHeight * 0.5f
         val topY = camera.position.y + viewport.worldHeight * 0.5f
 
-        touchControls.updateLayout(worldLeftInset, worldRightInset, worldBottomInset, leftX, rightX, bottomY)
+        touchControls.updateLayout(worldLeftInset, worldRightInset, worldBottomInset, leftX, rightX, bottomY, activeSteeringMode)
         hudRenderer.updateLayout(leftX, rightX, topY, worldLeftInset, worldRightInset, worldTopInset)
     }
 
