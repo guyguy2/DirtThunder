@@ -251,12 +251,12 @@ class HudRenderer(
             if (controls.brakeHeld) GameUiPalette.TEXT_DARK else GameUiPalette.TEXT_SECONDARY,
         )
 
-        // Nitro icon + count inside Nitro circle
+        // Nitro icon + count inside Nitro circle (scales cleanly for both 72vu stacked and 88vu wheel modes)
         val nTex = sprites.pickupNitro
-        val nH = 34f
+        val nH = (nr.h * 0.39f).coerceAtLeast(26f)
         val nW = nH * (nTex.width.toFloat() / maxOf(1f, nTex.height.toFloat()))
         batch.setColor(1f, 1f, 1f, if (hasNitro) 1f else 0.35f)
-        batch.draw(nTex, nr.centerX - nW * 0.5f, nr.centerY - 4f, nW, nH)
+        batch.draw(nTex, nr.centerX - nW * 0.5f, nr.centerY - 3f, nW, nH)
         batch.setColor(1f, 1f, 1f, 1f)
         if (cachedNitroActive != pt.isNitroActive || cachedNitroStock != pt.nitroStock) {
             cachedNitroActive = pt.isNitroActive
@@ -269,8 +269,8 @@ class HudRenderer(
             layout,
             cachedNitroLbl,
             nr.centerX,
-            nr.y + 20f,
-            0.95f,
+            nr.y + nr.h * 0.23f,
+            if (nr.h < 80f) 0.85f else 0.95f,
             if (pt.isNitroActive) GameUiPalette.ACCENT_GOLD else if (hasNitro) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY,
         )
 

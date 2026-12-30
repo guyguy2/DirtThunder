@@ -1,9 +1,7 @@
 package com.happypuppy.dirtthunder.input
 
-import com.happypuppy.dirtthunder.sim.GamePhase
 import com.happypuppy.dirtthunder.sim.SteeringMode
 import com.happypuppy.dirtthunder.ui.DirtUiControls
-import com.happypuppy.dirtthunder.ui.PocLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,11 +21,15 @@ class TouchControlControllerTest {
         assertEquals(updated.brakeButtonRect, fresh.brakeButtonRect)
         assertEquals(updated.nitroButtonRect, fresh.nitroButtonRect)
 
-        // Left sits on the left half/edge; Right sits on the right half/edge
+        // Left + Drift stacked on left edge; Right + Nitro stacked on right edge
         assertTrue(fresh.leftButtonRect.x < 100f)
         assertTrue(fresh.rightButtonRect.right > 860f)
-        assertTrue(fresh.brakeButtonRect.right < fresh.nitroButtonRect.x)
-        assertTrue(fresh.nitroButtonRect.right < fresh.rightButtonRect.x)
+        assertEquals(fresh.leftButtonRect.centerX, fresh.brakeButtonRect.centerX, 0.001f)
+        assertEquals(fresh.rightButtonRect.centerX, fresh.nitroButtonRect.centerX, 0.001f)
+        assertTrue(fresh.brakeButtonRect.y > fresh.leftButtonRect.top)
+        assertTrue(fresh.nitroButtonRect.y > fresh.rightButtonRect.top)
+        assertEquals(TouchControlController.NITRO_STACK_SIZE, fresh.nitroButtonRect.w, 0.001f)
+        assertEquals(TouchControlController.BRAKE_SIZE, fresh.brakeButtonRect.w, 0.001f)
     }
 
     @Test
@@ -69,17 +71,6 @@ class TouchControlControllerTest {
                                 rightInset = rightInset,
                                 topInset = topInset,
                             )
-                            val switcher = PocLayout.switcherRect(
-                                phase = GamePhase.RACING,
-                                worldLeft = worldLeft,
-                                worldRight = worldRight,
-                                worldTop = 540f,
-                                worldBottom = 0f,
-                                leftInset = leftInset,
-                                rightInset = rightInset,
-                                topInset = topInset,
-                                bottomInset = bottomInset,
-                            )
 
                             val touchRects = listOf(
                                 "left" to ctrl.leftButtonRect,
@@ -93,8 +84,8 @@ class TouchControlControllerTest {
                                 assertTrue("$ctx $name intrudes left inset", r.x >= worldLeft + leftInset)
                                 assertTrue("$ctx $name intrudes right inset", r.right <= worldRight - rightInset)
                                 assertTrue("$ctx $name intrudes bottom inset", r.y >= bottomInset)
-                                // Stay in bottom stadium apron clear of track sightline
-                                assertTrue("$ctx $name top=${r.top} rises above bottom apron", r.top <= bottomInset + 104f)
+                                // Keep stacked controls compact in lower corner (top <= 186vu above bottom inset)
+                                assertTrue("$ctx $name top=${r.top} exceeds 186 above bottom inset", r.top <= bottomInset + 186f)
                             }
 
                             val allRects = touchRects + listOf(
@@ -102,7 +93,6 @@ class TouchControlControllerTest {
                                 "top_centerPill" to topBar.centerPill,
                                 "top_mute" to topBar.controls[0].rect,
                                 "top_pause" to topBar.controls[1].rect,
-                                "poc_switcher" to switcher,
                             )
                             for (i in allRects.indices) {
                                 for (j in i + 1 until allRects.size) {
@@ -134,7 +124,6 @@ class TouchControlControllerTest {
                 assertTrue("$label I=$inset brake left of nitro", ctrl.brakeButtonRect.right < ctrl.nitroButtonRect.x)
 
                 val topBar = DirtUiControls.hudTopBarLayout(worldLeft, worldRight, 540f, inset, inset, 18f)
-                val switcher = PocLayout.switcherRect(GamePhase.RACING, worldLeft, worldRight, 540f, 0f, inset, inset, 18f, 18f)
                 val allRects = listOf(
                     "wheel" to ctrl.wheelRect,
                     "brake" to ctrl.brakeButtonRect,
@@ -143,7 +132,6 @@ class TouchControlControllerTest {
                     "top_centerPill" to topBar.centerPill,
                     "top_mute" to topBar.controls[0].rect,
                     "top_pause" to topBar.controls[1].rect,
-                    "poc_switcher" to switcher,
                 )
                 for (i in allRects.indices) {
                     for (j in i + 1 until allRects.size) {

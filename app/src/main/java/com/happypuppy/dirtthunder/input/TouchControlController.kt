@@ -11,17 +11,16 @@ import kotlin.math.abs
  *
  * Supports:
  * - Default mode: Auto-accelerate + split bottom-left Left and bottom-right Right steering buttons
+ *   with compact symmetric stacks (BRAKE/DRIFT above Left, NITRO above Right)
  * - Settings toggle mode: Virtual Steering Wheel with 12% deadzone and smooth [-1, 1] clamping
- * - Primary NITRO burst + secondary BRAKE/DRIFT tap (offset beside Right button in BUTTONS mode,
- *   or flush to the right safe edge in WHEEL mode)
  * - Optional keyboard mirror for desktop/emulator quick testing
  */
 class TouchControlController {
     var leftButtonRect: HitRect = HitRect(SIDE_MARGIN, BOTTOM_MARGIN, STEER_SIZE, STEER_SIZE)
     var rightButtonRect: HitRect = HitRect(960f - SIDE_MARGIN - STEER_SIZE, BOTTOM_MARGIN, STEER_SIZE, STEER_SIZE)
     var wheelRect: HitRect = HitRect(SIDE_MARGIN + 4f, BOTTOM_MARGIN - 2f, WHEEL_SIZE, WHEEL_SIZE)
-    var brakeButtonRect: HitRect = HitRect(960f - SIDE_MARGIN - STEER_SIZE - CONTROL_GAP - NITRO_SIZE - CONTROL_GAP - BRAKE_SIZE, BOTTOM_MARGIN + 8f, BRAKE_SIZE, BRAKE_SIZE)
-    var nitroButtonRect: HitRect = HitRect(960f - SIDE_MARGIN - STEER_SIZE - CONTROL_GAP - NITRO_SIZE, BOTTOM_MARGIN, NITRO_SIZE, NITRO_SIZE)
+    var brakeButtonRect: HitRect = HitRect(SIDE_MARGIN + (STEER_SIZE - BRAKE_SIZE) * 0.5f, BOTTOM_MARGIN + STEER_SIZE + CONTROL_GAP, BRAKE_SIZE, BRAKE_SIZE)
+    var nitroButtonRect: HitRect = HitRect(960f - SIDE_MARGIN - STEER_SIZE + (STEER_SIZE - NITRO_STACK_SIZE) * 0.5f, BOTTOM_MARGIN + STEER_SIZE + CONTROL_GAP, NITRO_STACK_SIZE, NITRO_STACK_SIZE)
 
     // Multi-touch pointer tracking (max 8 pointers, zero alloc)
     private var leftPointerId: Int = -1
@@ -64,10 +63,16 @@ class TouchControlController {
         rightButtonRect = HitRect(safeRight - STEER_SIZE, safeBottom, STEER_SIZE, STEER_SIZE)
         wheelRect = HitRect(safeLeft + 4f, safeBottom - 2f, WHEEL_SIZE, WHEEL_SIZE)
 
-        val nitroRight = if (mode == SteeringMode.WHEEL) safeRight else rightButtonRect.x - CONTROL_GAP
-        val nitroX = nitroRight - NITRO_SIZE
-        nitroButtonRect = HitRect(nitroX, safeBottom, NITRO_SIZE, NITRO_SIZE)
-        brakeButtonRect = HitRect(nitroX - CONTROL_GAP - BRAKE_SIZE, safeBottom + 8f, BRAKE_SIZE, BRAKE_SIZE)
+        if (mode == SteeringMode.WHEEL) {
+            val nitroX = safeRight - NITRO_SIZE
+            nitroButtonRect = HitRect(nitroX, safeBottom, NITRO_SIZE, NITRO_SIZE)
+            brakeButtonRect = HitRect(nitroX - CONTROL_GAP - BRAKE_SIZE, safeBottom + 8f, BRAKE_SIZE, BRAKE_SIZE)
+        } else {
+            // Compact symmetric vertical stack: Drift/Brake above Left, Nitro above Right
+            val stackY = safeBottom + STEER_SIZE + CONTROL_GAP
+            brakeButtonRect = HitRect(leftButtonRect.centerX - BRAKE_SIZE * 0.5f, stackY, BRAKE_SIZE, BRAKE_SIZE)
+            nitroButtonRect = HitRect(rightButtonRect.centerX - NITRO_STACK_SIZE * 0.5f, stackY, NITRO_STACK_SIZE, NITRO_STACK_SIZE)
+        }
     }
 
     fun reset() {
@@ -217,6 +222,7 @@ class TouchControlController {
         const val CONTROL_GAP = 12f
         const val STEER_SIZE = 88f
         const val NITRO_SIZE = 88f
+        const val NITRO_STACK_SIZE = 72f
         const val BRAKE_SIZE = 72f
         const val WHEEL_SIZE = 124f
     }

@@ -39,6 +39,9 @@ object GameUiPalette {
 }
 
 object GameUiPrimitives {
+    /** Optional crisp baked OFL font router; null keeps callers on the legacy [BitmapFont]. */
+    var activeFonts: GameFonts? = null
+
     fun enableAlphaBlend() {
         Gdx.gl.glEnable(GL20.GL_BLEND)
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
@@ -114,10 +117,13 @@ object GameUiPrimitives {
         scale: Float = 1f,
         color: Color = GameUiPalette.TEXT_PRIMARY,
     ) {
-        font.data.setScale(scale)
-        font.color = color
-        layout.setText(font, text)
-        font.draw(batch, layout, centerX - layout.width * 0.5f, centerY + layout.height * 0.5f)
+        val router = activeFonts
+        val f = router?.selectFont(scale, text) ?: font
+        val s = router?.scaleFor(f, scale) ?: scale
+        f.data.setScale(s)
+        f.color = color
+        layout.setText(f, text)
+        f.draw(batch, layout, centerX - layout.width * 0.5f, centerY + layout.height * 0.5f)
     }
 
     fun drawLeftText(
@@ -130,10 +136,13 @@ object GameUiPrimitives {
         scale: Float = 1f,
         color: Color = GameUiPalette.TEXT_PRIMARY,
     ) {
-        font.data.setScale(scale)
-        font.color = color
-        layout.setText(font, text)
-        font.draw(batch, layout, x, centerY + layout.height * 0.5f)
+        val router = activeFonts
+        val f = router?.selectFont(scale, text) ?: font
+        val s = router?.scaleFor(f, scale) ?: scale
+        f.data.setScale(s)
+        f.color = color
+        layout.setText(f, text)
+        f.draw(batch, layout, x, centerY + layout.height * 0.5f)
     }
 
     fun drawRightText(
@@ -146,9 +155,12 @@ object GameUiPrimitives {
         scale: Float = 1f,
         color: Color = GameUiPalette.TEXT_PRIMARY,
     ) {
-        font.data.setScale(scale)
-        font.color = color
-        layout.setText(font, text)
-        font.draw(batch, layout, rightX - layout.width, centerY + layout.height * 0.5f)
+        val router = activeFonts
+        val f = router?.selectFont(scale, text) ?: font
+        val s = router?.scaleFor(f, scale) ?: scale
+        f.data.setScale(s)
+        f.color = color
+        layout.setText(f, text)
+        f.draw(batch, layout, rightX - layout.width, centerY + layout.height * 0.5f)
     }
 }

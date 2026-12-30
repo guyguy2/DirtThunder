@@ -17,7 +17,9 @@ import com.happypuppy.dirtthunder.audio.MusicTrack
 import com.happypuppy.dirtthunder.data.SaveRepository
 import com.happypuppy.dirtthunder.input.TouchControlController
 import com.happypuppy.dirtthunder.render.DirtSprites
+import com.happypuppy.dirtthunder.render.GameFonts
 import com.happypuppy.dirtthunder.render.GameUiPalette
+import com.happypuppy.dirtthunder.render.GameUiPrimitives
 import com.happypuppy.dirtthunder.render.ParticleKind
 import com.happypuppy.dirtthunder.render.ParticlePool
 import com.happypuppy.dirtthunder.render.RaceRenderer
@@ -51,6 +53,7 @@ class DirtThunderGdxGame(
     private lateinit var batch: SpriteBatch
     private lateinit var shapes: ShapeRenderer
     private lateinit var font: BitmapFont
+    private lateinit var gameFonts: GameFonts
 
     private val sprites = DirtSprites()
     private val particles = ParticlePool()
@@ -131,6 +134,8 @@ class DirtThunderGdxGame(
             setFixedWidthGlyphs("0123456789$:.-/K+x")
             setUseIntegerPositions(false)
         }
+        gameFonts = GameFonts(font).apply { load() }
+        GameUiPrimitives.activeFonts = gameFonts
 
         sprites.load()
         audio.load()
@@ -908,6 +913,8 @@ class DirtThunderGdxGame(
         raceRenderer3D.dispose()
         raceRenderer.dispose()
         sprites.dispose()
+        GameUiPrimitives.activeFonts = null
+        gameFonts.dispose()
         font.dispose()
         shapes.dispose()
         batch.dispose()

@@ -1,5 +1,4 @@
-Initial release of Dirt Thunder!
-- 16-heat Championship across 8 original stadium tracks (forward and reverse Loop 2) plus Quick Race.
-- Alternating sunlit daytime arenas and floodlit night stadiums with lifted 4x4 pickup trucks.
-- 5-stat Speed Shop upgrades with automatic local save and best lap tracking.
-- Auto-accelerate with Left/Right or Virtual Wheel steering, Nitro, Brake/Drift, and haptics.
+Dirt Thunder 1.0.1:
+- Replaced blurry default text with crisp Space Grotesk, Inter, and JetBrains Mono fonts for sharp titles, buttons, and tabular timers/scores.
+- Split Left and Right steering buttons to opposite safe edges for comfortable two-thumb control.
+- Stacked Drift/Brake cleanly above Left and Nitro cleanly above Right so every action is easy to reach without crowding.
