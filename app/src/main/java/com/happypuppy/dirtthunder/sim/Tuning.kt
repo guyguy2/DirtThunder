@@ -96,9 +96,18 @@ object Tuning {
     const val NITRO_SHOP_COST = 8_000
     val UPGRADE_COSTS = intArrayOf(15_000, 30_000, 50_000, 75_000, 110_000)
 
-    // AI bounded pacing
+    // AI bounded pacing & progressive difficulty curve (Heats 1..16)
+    const val AI_EARLY_PACE_MULT = 0.78f
+    const val AI_LATE_PACE_MULT = 1.02f
+    const val AI_MIN_PACE_MULT = 0.68f
+    const val AI_MAX_PACE_MULT = 1.07f
+    const val AI_COBALT_PACE_OFFSET = -0.025f
+    const val AI_AMBER_PACE_OFFSET = -0.04f
+    const val AI_PLAYER_AUTO_PACE_OFFSET = -0.02f
     const val AI_RUBBERBAND_MAX_BOOST = 0.07f
     const val AI_RUBBERBAND_MAX_SLOW = 0.07f
+    const val AI_UPGRADE_CURVE_EXP = 1.25f
+    const val AI_UPGRADE_MAX_BASE = 4.3f
     const val AI_NITRO_STOCK_PER_HEAT = 3
     const val AI_MAX_HEAT_TIME_SOAK = 110f
 }

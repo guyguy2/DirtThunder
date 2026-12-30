@@ -1,15 +1,114 @@
 package com.happypuppy.dirtthunder.sim
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Full 16-heat headless AI soak test:
+ * Full 16-heat headless AI soak test and difficulty curve verification:
  * Verifies all 4 trucks complete 4 laps cleanly on all 8 forward tracks and all 8 reversed tracks
- * with zero NaNs, zero out-of-bounds escapes, and reasonable completion times (< 110s per heat).
+ * with zero NaNs, zero out-of-bounds escapes, reasonable completion times, and a smooth
+ * easier-to-harder progression across the championship.
  */
 class AiDriverTest {
+
+    @Test
+    fun earlyHeatsAreSlowerAndProgressivelyRampUp() {
+        val steelEarly = AiDriver.basePaceForHeat(TruckArchetype.STEEL_ACE, 0)
+        val steelMid = AiDriver.basePaceForHeat(TruckArchetype.STEEL_ACE, 7)
+        val steelLate = AiDriver.basePaceForHeat(TruckArchetype.STEEL_ACE, 15)
+
+        assertEquals(Tuning.AI_EARLY_PACE_MULT, steelEarly, 0.001f)
+        assertEquals(Tuning.AI_LATE_PACE_MULT, steelLate, 0.001f)
+        assertTrue("Early AI must be significantly slower than late AI", steelEarly < steelMid && steelMid < steelLate)
+
+        // Monotonic increase across all 16 heats for every rival archetype
+        val rivals = listOf(
+            TruckArchetype.STEEL_ACE,
+            TruckArchetype.COBALT_BRAWLER,
+            TruckArchetype.AMBER_DRIFTER,
+        )
+        for (archetype in rivals) {
+            var prevPace = AiDriver.basePaceForHeat(archetype, 0)
+            for (heat in 1 until Tuning.TOTAL_CHAMPIONSHIP_HEATS) {
+                val pace = AiDriver.basePaceForHeat(archetype, heat)
+                assertTrue("$archetype pace should increase on heat ${heat + 1}", pace > prevPace)
+                prevPace = pace
+            }
+        }
+
+        // Steel Ace remains fastest rival, Amber Drifter gentlest
+        assertTrue(
+            AiDriver.basePaceForHeat(TruckArchetype.STEEL_ACE, 0) >
+                AiDriver.basePaceForHeat(TruckArchetype.COBALT_BRAWLER, 0),
+        )
+        assertTrue(
+            AiDriver.basePaceForHeat(TruckArchetype.COBALT_BRAWLER, 0) >
+                AiDriver.basePaceForHeat(TruckArchetype.AMBER_DRIFTER, 0),
+        )
+    }
+
+    @Test
+    fun rubberBandingRespectsEarlyHeatSlowPace() {
+        val engine = RaceEngine()
+        engine.startChampionshipHeat(0)
+        val rival = engine.trucks[1] // Steel Ace
+        rival.raceProgress = 0.0f
+
+        val evenPace = AiDriver.updateAiControl(
+            truck = rival,
+            track = engine.track,
+            playerProgress = 0.0f,
+            attractMode = false,
+            heatIndexZeroBased = 0,
+        )
+        assertEquals(Tuning.AI_EARLY_PACE_MULT, evenPace, 0.001f)
+
+        // Even far behind on Heat 1, AI cannot jump past basePace + max boost
+        val catchUpPace = AiDriver.updateAiControl(
+            truck = rival,
+            track = engine.track,
+            playerProgress = 3.0f,
+            attractMode = false,
+            heatIndexZeroBased = 0,
+        )
+        assertEquals(Tuning.AI_EARLY_PACE_MULT + Tuning.AI_RUBBERBAND_MAX_BOOST, catchUpPace, 0.001f)
+        assertTrue("Early heat catch-up must stay below 0.90f", catchUpPace < 0.90f)
+
+        // Far ahead on Heat 1, AI slows down below the old 0.89f clamp floor
+        val slowDownPace = AiDriver.updateAiControl(
+            truck = rival,
+            track = engine.track,
+            playerProgress = -3.0f,
+            attractMode = false,
+            heatIndexZeroBased = 0,
+        )
+        assertEquals(Tuning.AI_EARLY_PACE_MULT - Tuning.AI_RUBBERBAND_MAX_SLOW, slowDownPace, 0.001f)
+    }
+
+    @Test
+    fun upgradesAndNitroScaleGraduallyAcrossChampionship() {
+        // Early heats start at zero upgrades and zero nitro
+        for (heat in 0..1) {
+            assertEquals(0, AiDriver.nitroStockForHeat(heat))
+            for (rival in listOf(TruckArchetype.STEEL_ACE, TruckArchetype.COBALT_BRAWLER, TruckArchetype.AMBER_DRIFTER)) {
+                val u = AiDriver.upgradesForHeat(rival, heat)
+                assertEquals(0, u.topSpeed + u.accel + u.tires + u.shocks)
+            }
+        }
+
+        // Mid-championship introduces moderate upgrades and 1-2 nitros
+        val midNitro = AiDriver.nitroStockForHeat(7)
+        val midSteel = AiDriver.upgradesForHeat(TruckArchetype.STEEL_ACE, 7)
+        assertTrue("Mid heat nitro should be 1..2", midNitro in 1..2)
+        assertTrue("Mid heat upgrades should be modest", midSteel.topSpeed + midSteel.accel + midSteel.tires + midSteel.shocks in 4..8)
+
+        // Finale hits full nitro cap and high upgrades
+        assertEquals(Tuning.AI_NITRO_STOCK_PER_HEAT, AiDriver.nitroStockForHeat(15))
+        val lateSteel = AiDriver.upgradesForHeat(TruckArchetype.STEEL_ACE, 15)
+        assertTrue("Late heat upgrades should be near max", lateSteel.topSpeed == 5 && lateSteel.accel == 5 && lateSteel.tires == 5)
+    }
 
     @Test
     fun allFourTrucksCompleteAll16ChampionshipHeatsWithoutGettingStuck() {

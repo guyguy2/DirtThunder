@@ -34,8 +34,10 @@ class ParticlePool {
         var kind = ParticleKind.DUST
         var x = 0f
         var y = 0f
+        var z = 2f
         var vx = 0f
         var vy = 0f
+        var vz = 0f
         var life = 0f
         var maxLife = 0.4f
         var size = 4f
@@ -92,13 +94,22 @@ class ParticlePool {
         skidHead = (skidHead + 1) % MAX_SKIDS
     }
 
-    fun spawnBurst(kind: ParticleKind, x: Float, y: Float, baseVx: Float, baseVy: Float, count: Int) {
+    fun spawnBurst(
+        kind: ParticleKind,
+        x: Float,
+        y: Float,
+        baseVx: Float,
+        baseVy: Float,
+        count: Int,
+        startZ: Float = 2f,
+    ) {
         for (i in 0 until count) {
             val p = allocParticle()
             p.active = true
             p.kind = kind
             p.x = x + nextSigned() * 6f
             p.y = y + nextSigned() * 6f
+            p.z = startZ
             val spread = when (kind) {
                 ParticleKind.DUST -> 34f
                 ParticleKind.MUD -> 58f
@@ -108,6 +119,13 @@ class ParticlePool {
             }
             p.vx = baseVx + nextSigned() * spread
             p.vy = baseVy + nextSigned() * spread
+            p.vz = when (kind) {
+                ParticleKind.DUST -> 22f + nextUnit() * 24f
+                ParticleKind.MUD -> 46f + nextUnit() * 44f
+                ParticleKind.WATER -> 52f + nextUnit() * 52f
+                ParticleKind.NITRO_FLAME -> 6f + nextUnit() * 14f
+                ParticleKind.SPARK -> 55f + nextUnit() * 65f
+            }
             p.maxLife = when (kind) {
                 ParticleKind.DUST -> 0.42f + nextUnit() * 0.22f
                 ParticleKind.MUD -> 0.36f + nextUnit() * 0.18f
@@ -154,6 +172,10 @@ class ParticlePool {
             }
             p.x += p.vx * dt
             p.y += p.vy * dt
+            p.z = (p.z + p.vz * dt).coerceAtLeast(0.5f)
+            if (p.kind == ParticleKind.MUD || p.kind == ParticleKind.WATER || p.kind == ParticleKind.SPARK) {
+                p.vz -= 160f * dt
+            }
             val drag = if (p.kind == ParticleKind.SPARK) 0.90f else 0.94f
             p.vx *= drag
             p.vy *= drag
@@ -217,6 +239,58 @@ class ParticlePool {
             }
         }
     }
+
+    /**
+     * Draws only hot self-lit particles (nitro flames & impact sparks) into the selective bloom FBO
+     * so dirt dust, mud chunks, and water splashes stay matte and crisp.
+     */
+    fun drawEmissiveParticles(shapes: ShapeRenderer) {
+        for (p in particles) {
+            if (!p.active) continue
+            val t = (p.life / p.maxLife).coerceIn(0f, 1f)
+            when (p.kind) {
+                ParticleKind.NITRO_FLAME -> {
+                    if (t > 0.42f) {
+                        scratchColor.set(0.18f, 0.92f, 1.0f, t)
+                    } else {
+                        scratchColor.set(1.0f, 0.58f, 0.14f, t * 0.95f)
+                    }
+                    shapes.color = scratchColor
+                    shapes.circle(p.x, p.y, p.size * (0.9f + t * 0.95f), 8)
+                }
+                ParticleKind.SPARK -> {
+                    scratchColor.set(1.0f, 0.95f, 0.55f, t)
+                    shapes.color = scratchColor
+                    shapes.circle(p.x, p.y, p.size * 1.15f, 6)
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    fun skidCount(): Int = MAX_SKIDS
+    fun skidActive(i: Int): Boolean = skids[i].active
+    fun skidX(i: Int): Float = skids[i].x
+    fun skidY(i: Int): Float = skids[i].y
+    fun skidAngle(i: Int): Float = skids[i].angleRad
+    fun skidAlpha(i: Int): Float = skids[i].alpha
+
+    fun particleCount(): Int = MAX_PARTICLES
+    fun particleActive(i: Int): Boolean = particles[i].active
+    fun particleKind(i: Int): ParticleKind = particles[i].kind
+    fun particleX(i: Int): Float = particles[i].x
+    fun particleY(i: Int): Float = particles[i].y
+    fun particleZ(i: Int): Float = particles[i].z
+    fun particleLifeRatio(i: Int): Float = (particles[i].life / particles[i].maxLife).coerceIn(0f, 1f)
+    fun particleSize(i: Int): Float = particles[i].size
+
+    fun popupCount(): Int = MAX_POPUPS
+    fun popupActive(i: Int): Boolean = popups[i].active
+    fun popupText(i: Int): String = popups[i].text
+    fun popupX(i: Int): Float = popups[i].x
+    fun popupY(i: Int): Float = popups[i].y
+    fun popupLifeRatio(i: Int): Float = (popups[i].life / popups[i].maxLife).coerceIn(0f, 1f)
+    fun popupColor(i: Int): Color = popups[i].color
 
     fun drawPopups(batch: SpriteBatch, font: BitmapFont) {
         for (pop in popups) {

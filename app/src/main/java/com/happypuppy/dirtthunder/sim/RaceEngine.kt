@@ -117,6 +117,7 @@ class RaceEngine(
     private var rngState: Int = 0x5EED1234
     private var finishCounter: Int = 0
     private var accumulator: Float = 0f
+    private var aiHeatLevel: Int = 0
 
     // Player live controls (written by input layer)
     var playerSteerInput: Float = 0f
@@ -166,7 +167,7 @@ class RaceEngine(
         setupGrid(
             playerUpgrades = quickUpgrades,
             playerNitro = 4,
-            aiHeatLevel = (trackIdx + 3).coerceAtMost(12),
+            aiHeatLevel = (trackIdx + if (reversed) 6 else 2).coerceIn(0, Tuning.TOTAL_CHAMPIONSHIP_HEATS - 1),
             skipCountdown = false,
         )
     }
@@ -198,11 +199,12 @@ class RaceEngine(
         )
         val startWpIndices = intArrayOf((n - 6) % n, (n - 3) % n, (n - 3) % n, (n - 6) % n)
 
+        this.aiHeatLevel = aiHeatLevel.coerceIn(0, Tuning.TOTAL_CHAMPIONSHIP_HEATS - 1)
         for (i in trucks.indices) {
             val t = trucks[i]
             val (sx, sy, sh) = startPositions[i]
-            val upg = if (t.isPlayer) playerUpgrades else AiDriver.upgradesForHeat(t.archetype, aiHeatLevel)
-            val nitro = if (t.isPlayer) playerNitro else Tuning.AI_NITRO_STOCK_PER_HEAT
+            val upg = if (t.isPlayer) playerUpgrades else AiDriver.upgradesForHeat(t.archetype, this.aiHeatLevel)
+            val nitro = if (t.isPlayer) playerNitro else AiDriver.nitroStockForHeat(this.aiHeatLevel)
             t.resetForHeat(sx, sy, sh, nitro, upg, startWpIndices[i])
         }
 
@@ -281,7 +283,7 @@ class RaceEngine(
             val paceMult = if (t.isPlayer && !attractMode) {
                 if (t.finished) {
                     // After player finishes, AI cruises cleanly
-                    AiDriver.updateAiControl(t, track, playerProg, attractMode = true)
+                    AiDriver.updateAiControl(t, track, playerProg, attractMode = true, heatIndexZeroBased = aiHeatLevel)
                 } else {
                     t.steeringInput = playerSteerInput.coerceIn(-1f, 1f)
                     t.brakeHeld = playerBrakeHeld
@@ -290,7 +292,7 @@ class RaceEngine(
                     1.0f
                 }
             } else {
-                AiDriver.updateAiControl(t, track, playerProg, attractMode = attractMode)
+                AiDriver.updateAiControl(t, track, playerProg, attractMode = attractMode, heatIndexZeroBased = aiHeatLevel)
             }
             stepTruckPhysics(t, dt, paceMult)
         }

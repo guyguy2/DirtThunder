@@ -21,6 +21,8 @@ import com.happypuppy.dirtthunder.render.GameUiPalette
 import com.happypuppy.dirtthunder.render.ParticleKind
 import com.happypuppy.dirtthunder.render.ParticlePool
 import com.happypuppy.dirtthunder.render.RaceRenderer
+import com.happypuppy.dirtthunder.render.RaceRenderer3D
+import com.happypuppy.dirtthunder.render.StadiumPostFx
 import com.happypuppy.dirtthunder.sim.GameMode
 import com.happypuppy.dirtthunder.sim.GamePhase
 import com.happypuppy.dirtthunder.sim.PickupType
@@ -54,9 +56,11 @@ class DirtThunderGdxGame(
     private val save = SaveRepository()
     private val touchControls = TouchControlController()
     private val splash = StartupSplashController()
+    private val postFx = StadiumPostFx()
 
     private lateinit var engine: RaceEngine
     private lateinit var raceRenderer: RaceRenderer
+    private lateinit var raceRenderer3D: RaceRenderer3D
     private lateinit var hudRenderer: HudRenderer
     private lateinit var overlayRenderer: OverlayRenderer
 
@@ -68,6 +72,12 @@ class DirtThunderGdxGame(
 
     private val scratchTouch = Vector3()
     private val scratchInsetsPx = FloatArray(4)
+    private var lastInsetScreenW = -1
+    private var lastInsetScreenH = -1
+    private var lastInsetTop = -1f
+    private var lastInsetBottom = -1f
+    private var lastInsetLeft = -1f
+    private var lastInsetRight = -1f
     private var worldTopInset = 0f
     private var worldBottomInset = 0f
     private var worldLeftInset = 0f
@@ -76,6 +86,7 @@ class DirtThunderGdxGame(
     private var shakeTime = 0f
     private var shakeIntensity = 0f
     private var firstFrameNotified = false
+    private var fpsLogTimer = 0f
 
     val shouldInterceptSystemBack: Boolean
         get() = phase != GamePhase.TITLE && phase != GamePhase.INTRO
@@ -105,11 +116,17 @@ class DirtThunderGdxGame(
         audio.musicEnabled = save.settings.musicEnabled
 
         raceRenderer = RaceRenderer(sprites, particles)
+        raceRenderer3D = RaceRenderer3D(sprites, particles).apply { init() }
         hudRenderer = HudRenderer(sprites)
         overlayRenderer = OverlayRenderer(sprites, bridge)
+        postFx.init(Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
 
         engine.startAttractRace(0)
-        raceRenderer.ensureTrackTexture(engine.track)
+        if (raceRenderer3D.isReady) {
+            raceRenderer3D.ensureTrackMesh(engine.track)
+        } else {
+            raceRenderer.ensureTrackTexture(engine.track)
+        }
 
         Gdx.input.inputProcessor = this
         Gdx.input.setCatchKey(Input.Keys.BACK, true)
@@ -119,13 +136,32 @@ class DirtThunderGdxGame(
         viewport.update(width, height, true)
         camera.position.set(Tuning.WORLD_W * 0.5f, Tuning.WORLD_H * 0.5f, 0f)
         camera.update()
+        postFx.resize(Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
         refreshSafeInsets()
     }
 
     private fun refreshSafeInsets() {
-        val screenW = Gdx.graphics.width.coerceAtLeast(1).toFloat()
-        val screenH = Gdx.graphics.height.coerceAtLeast(1).toFloat()
+        val screenWInt = Gdx.graphics.width.coerceAtLeast(1)
+        val screenHInt = Gdx.graphics.height.coerceAtLeast(1)
         bridge.safeInsetsPxReader(scratchInsetsPx)
+        if (screenWInt == lastInsetScreenW &&
+            screenHInt == lastInsetScreenH &&
+            scratchInsetsPx[0] == lastInsetTop &&
+            scratchInsetsPx[1] == lastInsetBottom &&
+            scratchInsetsPx[2] == lastInsetLeft &&
+            scratchInsetsPx[3] == lastInsetRight
+        ) {
+            return
+        }
+        lastInsetScreenW = screenWInt
+        lastInsetScreenH = screenHInt
+        lastInsetTop = scratchInsetsPx[0]
+        lastInsetBottom = scratchInsetsPx[1]
+        lastInsetLeft = scratchInsetsPx[2]
+        lastInsetRight = scratchInsetsPx[3]
+
+        val screenW = screenWInt.toFloat()
+        val screenH = screenHInt.toFloat()
         val scaleX = viewport.worldWidth / screenW
         val scaleY = viewport.worldHeight / screenH
         worldTopInset = (scratchInsetsPx[0] * scaleY).coerceIn(0f, 44f)
@@ -144,6 +180,13 @@ class DirtThunderGdxGame(
 
     override fun render() {
         val rawDt = Gdx.graphics.deltaTime.coerceIn(0f, Tuning.MAX_DT)
+        if (BuildConfig.DEBUG) {
+            fpsLogTimer += rawDt
+            if (fpsLogTimer >= 2.5f) {
+                fpsLogTimer = 0f
+                Gdx.app?.log("DirtThunderFPS", "fps=${Gdx.graphics.framesPerSecond} dtMs=${(Gdx.graphics.deltaTime * 1000f).toInt()} postFx=${postFx.isReady}")
+            }
+        }
         refreshSafeInsets()
 
         // Step active phase
@@ -151,14 +194,14 @@ class DirtThunderGdxGame(
             GamePhase.INTRO -> {
                 splash.step(rawDt, save.settings.reducedMotion)
                 engine.update(rawDt)
-                raceRenderer.updateVisuals(engine, rawDt, isRacing = true)
+                updateArenaVisuals(rawDt, isRacing = true)
                 if (!splash.isActive) {
                     enterPhase(GamePhase.TITLE)
                 }
             }
             GamePhase.TITLE, GamePhase.QUICK_RACE_SELECT, GamePhase.ABOUT -> {
                 engine.update(rawDt)
-                raceRenderer.updateVisuals(engine, rawDt, isRacing = true)
+                updateArenaVisuals(rawDt, isRacing = true)
             }
             GamePhase.COUNTDOWN, GamePhase.RACING -> {
                 touchControls.pollKeyboard(save.settings.steeringMode)
@@ -174,7 +217,7 @@ class DirtThunderGdxGame(
                     if (phase == GamePhase.COUNTDOWN && !engine.isCountdownActive) {
                         phase = GamePhase.RACING
                     }
-                    raceRenderer.updateVisuals(engine, rawDt, isRacing = !engine.isCountdownActive)
+                    updateArenaVisuals(rawDt, isRacing = !engine.isCountdownActive)
 
                     val pt = engine.playerTruck
                     val speedRatio = pt.speed() / Tuning.TOP_SPEED_BY_LEVEL[pt.upgrades.topSpeed]
@@ -201,7 +244,7 @@ class DirtThunderGdxGame(
         }
 
         Gdx.gl.glClearColor(GameUiPalette.BG_CANVAS.r, GameUiPalette.BG_CANVAS.g, GameUiPalette.BG_CANVAS.b, 1f)
-        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
 
         val baseCamX = Tuning.WORLD_W * 0.5f
         val baseCamY = Tuning.WORLD_H * 0.5f
@@ -210,25 +253,69 @@ class DirtThunderGdxGame(
         val bottomY = baseCamY - viewport.worldHeight * 0.5f
         val topY = baseCamY + viewport.worldHeight * 0.5f
 
-        // Arena camera (with shake)
-        camera.position.set(baseCamX + shakeOffX, baseCamY + shakeOffY, 0f)
-        camera.update()
-        batch.projectionMatrix = camera.combined
-        shapes.projectionMatrix = camera.combined
+        val backW = Gdx.graphics.backBufferWidth.coerceAtLeast(1)
+        val backH = Gdx.graphics.backBufferHeight.coerceAtLeast(1)
 
         val showArena = phase != GamePhase.INTRO || splash.isRevealingUnderlying
         if (showArena) {
-            raceRenderer.renderArena(
-                batch = batch,
-                shapes = shapes,
-                font = font,
-                engine = engine,
-                leftX = leftX,
-                bottomY = bottomY,
-                viewW = viewport.worldWidth,
-                viewH = viewport.worldHeight,
-                reducedMotion = save.settings.reducedMotion,
-            )
+            if (raceRenderer3D.isReady) {
+                raceRenderer3D.updateCamera(backW, backH, shakeOffX, shakeOffY)
+                if (postFx.isReady) {
+                    postFx.beginScene()
+                    raceRenderer3D.renderScene3D(engine, save.settings.reducedMotion)
+                    postFx.endScene()
+
+                    postFx.beginEmissive()
+                    raceRenderer3D.renderEmissive3D(engine, save.settings.reducedMotion)
+                    postFx.endEmissive()
+
+                    postFx.compositeToScreen(
+                        mood = raceRenderer3D.currentMood,
+                        animTime = raceRenderer3D.animationTime,
+                        nitroKick = raceRenderer3D.nitroVisualKick,
+                        reducedMotion = save.settings.reducedMotion,
+                        screenWidth = backW,
+                        screenHeight = backH,
+                    )
+                } else {
+                    raceRenderer3D.renderScene3D(engine, save.settings.reducedMotion)
+                    raceRenderer3D.renderEmissive3D(engine, save.settings.reducedMotion)
+                }
+                viewport.apply()
+                camera.position.set(baseCamX, baseCamY, 0f)
+                camera.update()
+                batch.projectionMatrix = camera.combined
+                shapes.projectionMatrix = camera.combined
+                raceRenderer3D.renderProjectedPopups(
+                    batch = batch,
+                    font = font,
+                    track = engine.track,
+                    uiLeftX = leftX,
+                    uiBottomY = bottomY,
+                    uiViewW = viewport.worldWidth,
+                    uiViewH = viewport.worldHeight,
+                    screenW = backW,
+                    screenH = backH,
+                )
+            } else {
+                // 2D fallback path if 3D shaders are unavailable
+                camera.position.set(baseCamX + shakeOffX, baseCamY + shakeOffY, 0f)
+                camera.update()
+                batch.projectionMatrix = camera.combined
+                shapes.projectionMatrix = camera.combined
+                raceRenderer.renderArenaScene(
+                    batch = batch,
+                    shapes = shapes,
+                    engine = engine,
+                    leftX = leftX,
+                    bottomY = bottomY,
+                    viewW = viewport.worldWidth,
+                    viewH = viewport.worldHeight,
+                    reducedMotion = save.settings.reducedMotion,
+                    usingPostFx = false,
+                )
+                raceRenderer.renderPopups(batch, font)
+            }
         }
 
         // UI camera (zero shake)
@@ -291,13 +378,13 @@ class DirtThunderGdxGame(
                 audio.stopEngineLoop()
                 if (engine.mode != GameMode.ATTRACT) {
                     engine.startAttractRace(0)
-                    raceRenderer.ensureTrackTexture(engine.track)
+                    ensureActiveTrackRendered()
                 }
                 audio.playMusic(MusicTrack.TITLE)
             }
             GamePhase.COUNTDOWN -> {
                 particles.clear()
-                raceRenderer.ensureTrackTexture(engine.track)
+                ensureActiveTrackRendered()
                 val trackInLoop = engine.heatIndex % Tuning.TRACK_COUNT
                 audio.playMusic(if (trackInLoop < 4) MusicTrack.RACE_A else MusicTrack.RACE_B)
             }
@@ -762,8 +849,26 @@ class DirtThunderGdxGame(
     override fun mouseMoved(screenX: Int, screenY: Int): Boolean = false
     override fun scrolled(amountX: Float, amountY: Float): Boolean = false
 
+    private fun updateArenaVisuals(dt: Float, isRacing: Boolean) {
+        if (raceRenderer3D.isReady) {
+            raceRenderer3D.updateVisuals(engine, dt, isRacing, save.settings.reducedMotion)
+        } else {
+            raceRenderer.updateVisuals(engine, dt, isRacing)
+        }
+    }
+
+    private fun ensureActiveTrackRendered() {
+        if (raceRenderer3D.isReady) {
+            raceRenderer3D.ensureTrackMesh(engine.track)
+        } else {
+            raceRenderer.ensureTrackTexture(engine.track)
+        }
+    }
+
     override fun dispose() {
         audio.dispose()
+        postFx.dispose()
+        raceRenderer3D.dispose()
         raceRenderer.dispose()
         sprites.dispose()
         font.dispose()

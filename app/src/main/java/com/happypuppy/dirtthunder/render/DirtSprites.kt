@@ -25,8 +25,10 @@ class DirtSprites {
     lateinit var iconShopShocks: Texture
     lateinit var iconShopNitro: Texture
     lateinit var happyPuppyLogo: Texture
+    lateinit var stadiumCrowdTier: Texture
+    lateinit var stadiumWallBanners: Texture
 
-    private val all = ArrayList<Texture>(16)
+    private val all = ArrayList<Texture>(18)
 
     fun load() {
         bgNightStadium = loadTex("sprites/bg_night_stadium.png")
@@ -44,11 +46,16 @@ class DirtSprites {
         iconShopShocks = loadTex("sprites/icon_shop_shocks.png")
         iconShopNitro = loadTex("sprites/icon_shop_nitro.png")
         happyPuppyLogo = loadTex("sprites/happy_puppy_logo.png")
+        stadiumCrowdTier = loadTex("sprites/stadium_crowd_tier.png", repeatU = true)
+        stadiumWallBanners = loadTex("sprites/stadium_wall_banners.png", repeatU = true)
     }
 
-    private fun loadTex(path: String): Texture {
+    private fun loadTex(path: String, repeatU: Boolean = false): Texture {
         val tex = Texture(Gdx.files.internal(path))
         tex.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
+        if (repeatU) {
+            tex.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.ClampToEdge)
+        }
         all.add(tex)
         return tex
     }

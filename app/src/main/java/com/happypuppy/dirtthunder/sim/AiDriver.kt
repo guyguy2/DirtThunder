@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -13,28 +14,58 @@ import kotlin.math.sqrt
  */
 object AiDriver {
 
-    fun upgradesForHeat(archetype: TruckArchetype, heatIndexZeroBased: Int): TruckUpgrades {
-        val progress = (heatIndexZeroBased.coerceIn(0, Tuning.TOTAL_CHAMPIONSHIP_HEATS - 1)).toFloat() /
+    private fun heatProgress(heatIndexZeroBased: Int): Float {
+        return heatIndexZeroBased.coerceIn(0, Tuning.TOTAL_CHAMPIONSHIP_HEATS - 1).toFloat() /
             (Tuning.TOTAL_CHAMPIONSHIP_HEATS - 1).toFloat()
-        val baseLvl = (progress * 4.2f).toInt().coerceIn(0, 4)
+    }
+
+    fun basePaceForHeat(archetype: TruckArchetype, heatIndexZeroBased: Int): Float {
+        val progress = heatProgress(heatIndexZeroBased)
+        val heatPace = Tuning.AI_EARLY_PACE_MULT +
+            (Tuning.AI_LATE_PACE_MULT - Tuning.AI_EARLY_PACE_MULT) * progress
+        val archetypeOffset = when (archetype) {
+            TruckArchetype.STEEL_ACE -> 0f
+            TruckArchetype.COBALT_BRAWLER -> Tuning.AI_COBALT_PACE_OFFSET
+            TruckArchetype.AMBER_DRIFTER -> Tuning.AI_AMBER_PACE_OFFSET
+            TruckArchetype.PLAYER_RED -> Tuning.AI_PLAYER_AUTO_PACE_OFFSET
+        }
+        return (heatPace + archetypeOffset).coerceIn(Tuning.AI_MIN_PACE_MULT, Tuning.AI_MAX_PACE_MULT)
+    }
+
+    fun nitroStockForHeat(heatIndexZeroBased: Int): Int {
+        val heat = heatIndexZeroBased.coerceIn(0, Tuning.TOTAL_CHAMPIONSHIP_HEATS - 1)
+        val raw = when {
+            heat <= 1 -> 0
+            heat <= 5 -> 1
+            heat <= 10 -> 2
+            else -> 3
+        }
+        return raw.coerceAtMost(Tuning.AI_NITRO_STOCK_PER_HEAT)
+    }
+
+    fun upgradesForHeat(archetype: TruckArchetype, heatIndexZeroBased: Int): TruckUpgrades {
+        val heat = heatIndexZeroBased.coerceIn(0, Tuning.TOTAL_CHAMPIONSHIP_HEATS - 1)
+        val progress = heatProgress(heat)
+        val baseLvl = (progress.toDouble().pow(Tuning.AI_UPGRADE_CURVE_EXP.toDouble()).toFloat() *
+            Tuning.AI_UPGRADE_MAX_BASE).toInt().coerceIn(0, 4)
         return when (archetype) {
             TruckArchetype.STEEL_ACE -> TruckUpgrades(
-                topSpeed = (baseLvl + if (heatIndexZeroBased >= 2) 1 else 0).coerceAtMost(5),
-                accel = (baseLvl + if (heatIndexZeroBased >= 5) 1 else 0).coerceAtMost(5),
-                tires = (baseLvl + if (heatIndexZeroBased >= 3) 1 else 0).coerceAtMost(5),
+                topSpeed = (baseLvl + if (heat >= 4) 1 else 0).coerceAtMost(5),
+                accel = (baseLvl + if (heat >= 8) 1 else 0).coerceAtMost(5),
+                tires = (baseLvl + if (heat >= 6) 1 else 0).coerceAtMost(5),
                 shocks = baseLvl.coerceAtMost(5),
             )
             TruckArchetype.COBALT_BRAWLER -> TruckUpgrades(
                 topSpeed = baseLvl.coerceAtMost(5),
-                accel = (baseLvl + if (heatIndexZeroBased >= 1) 1 else 0).coerceAtMost(5),
+                accel = (baseLvl + if (heat >= 3) 1 else 0).coerceAtMost(5),
                 tires = baseLvl.coerceAtMost(5),
-                shocks = (baseLvl + if (heatIndexZeroBased >= 4) 1 else 0).coerceAtMost(5),
+                shocks = (baseLvl + if (heat >= 7) 1 else 0).coerceAtMost(5),
             )
             TruckArchetype.AMBER_DRIFTER -> TruckUpgrades(
-                topSpeed = (baseLvl + if (heatIndexZeroBased >= 4) 1 else 0).coerceAtMost(5),
+                topSpeed = (baseLvl + if (heat >= 7) 1 else 0).coerceAtMost(5),
                 accel = baseLvl.coerceAtMost(5),
-                tires = (baseLvl + if (heatIndexZeroBased >= 2) 1 else 0).coerceAtMost(5),
-                shocks = (baseLvl + if (heatIndexZeroBased >= 6) 1 else 0).coerceAtMost(5),
+                tires = (baseLvl + if (heat >= 4) 1 else 0).coerceAtMost(5),
+                shocks = (baseLvl + if (heat >= 9) 1 else 0).coerceAtMost(5),
             )
             TruckArchetype.PLAYER_RED -> TruckUpgrades(baseLvl, baseLvl, baseLvl, baseLvl)
         }
@@ -42,13 +73,14 @@ object AiDriver {
 
     /**
      * Computes steering, brake, nitro request, and bounded pace multiplier for an AI truck.
-     * Returns bounded pace multiplier in [1 - MAX_SLOW, 1 + MAX_BOOST].
+     * Returns bounded pace multiplier around the heat's base pace.
      */
     fun updateAiControl(
         truck: TruckState,
         track: BakedTrack,
         playerProgress: Float,
         attractMode: Boolean,
+        heatIndexZeroBased: Int = Tuning.TOTAL_CHAMPIONSHIP_HEATS - 1,
     ): Float {
         val waypoints = track.waypoints
         val tangents = track.waypointTangents
@@ -156,24 +188,18 @@ object AiDriver {
             }
         }
 
-        // Bounded rubber-banding (+/- 7%) only during player races
+        // Bounded rubber-banding (+/- 7%) around the current heat's base pace
         if (attractMode) return 1.0f
         val gap = playerProgress - truck.raceProgress // > 0 means AI is behind player
-        val basePace = when (truck.archetype) {
-            TruckArchetype.STEEL_ACE -> 1.00f
-            TruckArchetype.COBALT_BRAWLER -> 0.975f
-            TruckArchetype.AMBER_DRIFTER -> 0.96f
-            TruckArchetype.PLAYER_RED -> 0.98f
-        }
+        val basePace = basePaceForHeat(truck.archetype, heatIndexZeroBased)
         val rubberDelta = when {
             gap > 0.35f -> ((gap - 0.35f) * 0.14f).coerceIn(0f, Tuning.AI_RUBBERBAND_MAX_BOOST)
             gap < -0.35f -> ((gap + 0.35f) * 0.14f).coerceIn(-Tuning.AI_RUBBERBAND_MAX_SLOW, 0f)
             else -> 0f
         }
-        return (basePace + rubberDelta).coerceIn(
-            1f - Tuning.AI_RUBBERBAND_MAX_SLOW - 0.04f,
-            1f + Tuning.AI_RUBBERBAND_MAX_BOOST,
-        )
+        val minPace = (basePace - Tuning.AI_RUBBERBAND_MAX_SLOW).coerceAtLeast(Tuning.AI_MIN_PACE_MULT)
+        val maxPace = (basePace + Tuning.AI_RUBBERBAND_MAX_BOOST).coerceAtMost(Tuning.AI_MAX_PACE_MULT)
+        return (basePace + rubberDelta).coerceIn(minPace, maxPace)
     }
 
     fun isNaNState(truck: TruckState): Boolean {

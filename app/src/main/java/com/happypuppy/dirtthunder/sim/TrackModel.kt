@@ -55,6 +55,27 @@ data class ShortcutDef(
     val halfWidth: Float,
 )
 
+data class DirtMoundDef(
+    val x: Float,
+    val y: Float,
+    val radius: Float,
+    val height: Float = 26f,
+)
+
+data class BannerArchDef(
+    val x: Float,
+    val y: Float,
+    val halfSpan: Float,
+    val angleRad: Float,
+)
+
+data class GuardrailDef(
+    val x1: Float,
+    val y1: Float,
+    val x2: Float,
+    val y2: Float,
+)
+
 data class TrackDefinition(
     val index: Int,
     val name: String,
@@ -69,6 +90,10 @@ data class TrackDefinition(
     val ramps: List<JumpRampDef> = emptyList(),
     val tireStacks: List<TireStackDef> = emptyList(),
     val pickupAnchors: List<Vec2f> = emptyList(),
+    val dirtMounds: List<DirtMoundDef> = emptyList(),
+    val bannerArches: List<BannerArchDef> = emptyList(),
+    val guardrails: List<GuardrailDef> = emptyList(),
+    val starterBooth: Vec2f? = null,
     val isFigure8: Boolean = false,
 )
 
